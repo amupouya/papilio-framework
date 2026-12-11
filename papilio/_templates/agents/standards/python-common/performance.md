@@ -1,0 +1,10 @@
+# Python performance and resource ownership
+
+Apply these rules to libraries, web applications and their workers.
+
+- Use native async I/O for supported drivers. Keep trivial computation synchronous. Bound blocking I/O off the event loop and choose an appropriate process or worker for expensive CPU work. Propagate cancellation and close owned resources on startup failure, normal shutdown and cancellation.
+- Reuse pools and clients within their documented process and event-loop lifetime. Give concurrent DB operations independent sessions. Keep transactions short. Release scarce resources before remote calls or long processing unless the operation explicitly requires them.
+- Use native single and bulk operations for their respective workloads. Where only single calls exist, bound parallel work by the upstream limits, pool capacity and rate limits across workers. Bound memory as well as in-flight calls; page or stream an open-ended collection.
+- Validate external data at its trust boundary. Pass already compatible values through unchanged. Choose Pydantic for validated models, orjson for JSON bytes, or msgspec when typed decoding fits the contract. Measure a real path before introducing another representation. Avoid intermediate dump/parse/validate cycles.
+- Keep imports free of network and database connections. Resolve configuration, discovery, reflection and handler binding at startup when their inputs are stable. Load optional integrations when selected. Keep per-request and per-message work proportional to the data used.
+- Measure before changing a hot path. Compare equivalent data, backend, concurrency, versions and success semantics. Separate cold startup from steady state and include failure or backpressure when relevant. For HTTP and database paths record query and conversion counts, tail latency and memory. For workers record throughput, latency, retries and resource pressure. Report repeatable results and uncertainty; a microbenchmark establishes only the cost of the operation it measured.
