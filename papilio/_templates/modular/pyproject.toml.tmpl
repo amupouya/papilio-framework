@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.32,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "$project"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "aiosqlite>=0.20,<1",
+    "dishka>=1.10.1,<2",
+    "honcho>=2,<3",
+    "papilio-api[fastapi-dishka]>=0.1.4,<0.2",
+    "papilio-cli>=0.1.0,<0.2",
+    "papilio-db[sqlalchemy-dishka]>=6.0.2,<7",
+    "papilio-tools[settings-dishka,settings-yaml]>=0.4.0,<0.5",
+    "typer>=0.27,<1",
+    "uvicorn>=0.38,<1",
+]
+
+[project.scripts]
+$project = "$package.app:main"
+
+[dependency-groups]
+test = ["httpx>=0.29,<1", "pytest>=9,<10"]
+dev = [{ include-group = "test" }, "ruff>=0.15,<1", "pyright>=1.1.390,<2"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/$package"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration", "tests/runtime"]
+addopts = "--import-mode=importlib --strict-markers"
+
+[tool.papilio]
+layout = "$layout"
+package = "$package"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src"]
+extend-exclude = [".papilio"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"

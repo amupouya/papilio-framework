@@ -1,0 +1,47 @@
+from typing import Annotated
+
+import typer
+from papilio_tools.discovery import load_modules, objects
+
+from ..platform.config import Config, load_config
+from ..platform.discovery import feature_modules
+from .run import run_processes
+
+
+def create_cli(config: Config | None = None) -> typer.Typer:
+    settings = load_config() if config is None else config
+    cli = typer.Typer(
+        name=settings.name,
+        invoke_without_command=True,
+        no_args_is_help=False,
+        pretty_exceptions_show_locals=False,
+    )
+
+    @cli.callback()
+    def default(ctx: typer.Context) -> None:
+        """Run the application and its feature commands."""
+        ctx.obj = settings
+        if ctx.invoked_subcommand is None:
+            run_processes(settings)
+
+    @cli.command()
+    def run(
+        processes: Annotated[
+            list[str] | None, typer.Argument(help="Process names from the Procfile.")
+        ] = None,
+        host: Annotated[str | None, typer.Option(help="Override the web host.")] = None,
+        port: Annotated[
+            int | None, typer.Option(min=1, max=65535, help="Override the web port.")
+        ] = None,
+    ) -> None:
+        """Run selected processes, or the configured defaults."""
+        run_processes(settings, processes, host=host, port=port)
+
+    discovery = settings.discovery
+    sections = feature_modules(discovery.roots, discovery.cli)
+    for module in load_modules(*sections[discovery.cli]):
+        owner = $cli_owner
+        owner = owner.replace("_", "-")
+        for commands in objects(module, typer.Typer):
+            cli.add_typer(commands, name=owner)
+    return cli

@@ -1,0 +1,53 @@
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+
+from dishka import Provider, make_async_container
+from fastapi import APIRouter
+from papilio_api.fastapi import FastAPI, error_handlers
+from papilio_api.fastapi.dependencies.dishka import setup_dishka
+from papilio_tools.discovery import load_modules, objects
+
+from .config import Config, load_config
+from .discovery import feature_modules
+from .providers import providers
+
+
+def create_app(
+    config: Config | None = None,
+    *,
+    extra_routers: Sequence[APIRouter] = (),
+    extra_providers: Sequence[Provider] = (),
+) -> FastAPI:
+    """Compose the web process with native router registration and Dishka."""
+    settings = load_config() if config is None else config
+    discovery = settings.discovery
+    modules = feature_modules(discovery.roots, discovery.api, discovery.providers)
+    bindings = providers(settings, modules[discovery.providers])
+    container = make_async_container(*bindings, *extra_providers)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async with container:
+            yield
+
+    options = settings.fastapi
+    app = FastAPI(
+        title=options.title or settings.name,
+        description=options.description,
+        version=options.version,
+        docs_url=options.docs_url,
+        redoc_url=options.redoc_url,
+        openapi_url=options.openapi_url,
+        exception_handlers=error_handlers(),
+        lifespan=lifespan,
+    )
+    routers = {
+        id(router): router
+        for module in load_modules(*modules[discovery.api])
+        for router in objects(module, APIRouter)
+    }
+    routers.update((id(router), router) for router in extra_routers)
+    for router in routers.values():
+        app.include_router(router)
+    setup_dishka(container, app)
+    return app

@@ -1,0 +1,29 @@
+# $project
+
+Use Python 3.13 or 3.14. From this directory:
+
+```bash
+python -m pip install -e .
+$project run web
+curl -sS http://127.0.0.1:8000/health
+```
+
+With no arguments, `$project` runs the processes listed under `run.processes`.
+Add named commands in `src/$package/cli/Procfile` or set `run.procfile` to
+use another file. Select processes with `$project run NAME ...`.
+For a one-off port, use `$project run web --port 8081`.
+
+`src/$package/platform` owns settings, startup discovery, and infrastructure.
+Put features side by side under `src/$package/apps`. Each feature owns its API,
+contracts, domain and services. Add `infra/` or `tasks/` when that feature has
+persistence or background work. `providers.py` registers feature dependencies.
+A feature CLI can export a Typer group from `cli.py`; try `$project health show`.
+
+The generated `config.yml` is local. For a fresh clone, copy
+`config.example.yml` to `config.yml`. Set `PAPILIO_CONFIG` to choose another
+file. Environment variables override the file, for example
+`PAPILIO_RUN__PORT=9000`. Use the separate `fastapi` section for API options.
+
+Run tests with `python -m pip install --group test -e .` and `python -m pytest`.
+Use `tests/unit` for service logic and settings validation, `tests/integration`
+for API, CLI and provider wiring, and `tests/runtime` for running processes.

@@ -1,0 +1,7 @@
+from papilio_api.responses.pydantic import Result
+
+from $domain import $status_type
+
+
+def ${module}_view(status: $status_type) -> Result[$status_type]:
+    return Result(data=status)

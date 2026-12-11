@@ -1,0 +1,57 @@
+from collections.abc import Sequence
+from os import defpath, environ, execve, isatty, pathsep
+from pathlib import Path
+from sys import executable
+
+import typer
+from papilio_cli import Terminal, show_banner
+
+from ..platform.config import Config
+
+
+def run_processes(
+    config: Config,
+    processes: Sequence[str] | None = None,
+    *,
+    host: str | None = None,
+    port: int | None = None,
+) -> None:
+    options = config.run
+    selected = options.processes if processes is None else processes
+    procfile = options.procfile or Path(__file__).with_name("Procfile")
+    terminal = Terminal()
+    if not procfile.is_file():
+        terminal.message(f"Procfile not found: {procfile}", tone="error")
+        raise typer.Exit(1)
+
+    env = environ.copy()
+    scripts = str(Path(executable).parent)
+    env["PATH"] = pathsep.join((scripts, env.get("PATH", defpath)))
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    env["UVICORN_HOST"] = options.host if host is None else host
+    env["UVICORN_PORT"] = str(options.port if port is None else port)
+    env["UVICORN_WORKERS"] = str(options.workers)
+    if options.reload:
+        env["UVICORN_RELOAD"] = "true"
+    else:
+        env.pop("UVICORN_RELOAD", None)
+
+    args = [executable, "-m", "honcho", "start", "-f", str(procfile)]
+    if not isatty(1) or "NO_COLOR" in env:
+        args.append("--no-colour")
+
+    names = ", ".join(selected)
+    if terminal.err.is_terminal:
+        show_banner(
+            config.name,
+            subtitle="Starting the application",
+            details={"Processes": names},
+            console=terminal.err,
+        )
+    else:
+        terminal.message(f"Starting {config.name} ({names})")
+    try:
+        execve(executable, [*args, *selected], env)
+    except OSError as exc:
+        terminal.message(str(exc), tone="error")
+        raise typer.Exit(1) from exc

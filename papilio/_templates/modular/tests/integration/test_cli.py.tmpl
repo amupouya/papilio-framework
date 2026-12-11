@@ -1,0 +1,24 @@
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from $package.cli.main import create_cli
+from $package.platform.config import Config, RunConfig
+
+
+def test_cli_discovers_feature_command_and_runs_its_service() -> None:
+    app = create_cli(Config(db=None))
+    result = CliRunner().invoke(app, ["health", "show"])
+
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == "ok"
+
+
+def test_missing_procfile_is_reported_on_stderr(tmp_path: Path) -> None:
+    config = Config(db=None, run=RunConfig(procfile=tmp_path / "missing"))
+    result = CliRunner().invoke(create_cli(config), ["run", "web"])
+
+    assert result.exit_code == 1
+    assert "ERROR" in result.stderr
+    assert "Procfile not found" in result.stderr
+    assert not result.stdout

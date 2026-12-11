@@ -1,0 +1,16 @@
+from papilio_cli import Terminal
+
+from .cli.main import create_cli
+
+
+def main() -> None:
+    try:
+        cli = create_cli()
+    except (ValueError, OSError) as exc:
+        Terminal().message(str(exc), tone="error")
+        raise SystemExit(1) from None
+    cli()
+
+
+if __name__ == "__main__":
+    main()

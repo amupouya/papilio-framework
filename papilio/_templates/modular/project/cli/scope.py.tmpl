@@ -1,0 +1,18 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from dishka import AsyncContainer, make_async_container
+
+from ..platform.config import Config, load_config
+from ..platform.discovery import feature_modules
+from ..platform.providers import providers
+
+
+@asynccontextmanager
+async def command_scope(config: Config | None = None) -> AsyncIterator[AsyncContainer]:
+    settings = load_config() if config is None else config
+    discovery = settings.discovery
+    modules = feature_modules(discovery.roots, discovery.providers)
+    bindings = providers(settings, modules[discovery.providers])
+    async with make_async_container(*bindings) as container, container() as scope:
+        yield scope

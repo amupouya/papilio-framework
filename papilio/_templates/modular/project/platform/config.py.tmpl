@@ -1,0 +1,86 @@
+from os import getenv
+from pathlib import Path
+from typing import Self, cast
+
+from papilio_db.sqlalchemy.engine import EngineOptions, SessionOptions
+from papilio_tools.settings import Settings, SettingsConfigDict
+from pydantic import BaseModel, Field, SecretStr, model_validator
+
+
+class DiscoveryConfig(BaseModel):
+    roots: tuple[str, ...] = ("$package.apps",)
+    api: str = "$api_section"
+    providers: str = "providers"
+    cli: str = "cli"
+
+
+class APIConfig(BaseModel):
+    title: str | None = None
+    description: str = ""
+    version: str = "0.1.0"
+    docs_url: str | None = "/docs"
+    redoc_url: str | None = "/redoc"
+    openapi_url: str | None = "/openapi.json"
+
+
+class RunConfig(BaseModel):
+    processes: tuple[str, ...] = Field(default=("web",), min_length=1)
+    procfile: Path | None = None
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    reload: bool = False
+    workers: int = Field(default=1, ge=1)
+
+    @model_validator(mode="after")
+    def check_run_mode(self) -> Self:
+        if self.reload and self.workers != 1:
+            raise ValueError("Reload mode requires exactly one worker.")
+        return self
+
+
+class DBConfig(BaseModel):
+    url: SecretStr = SecretStr("sqlite+aiosqlite:///./local.db")
+    pool_size: int | None = Field(default=None, ge=0)
+    max_overflow: int | None = Field(default=None, ge=-1)
+    pool_timeout: float | None = Field(default=None, ge=0)
+    pool_recycle: int | None = Field(default=None, ge=-1)
+    pool_pre_ping: bool | None = None
+    pool_use_lifo: bool | None = None
+    options: dict[str, object] = Field(default_factory=dict)
+    session: SessionOptions | None = None
+
+    def engine_options(self) -> EngineOptions:
+        pool = self.model_dump(exclude={"url", "options", "session"}, exclude_none=True)
+        return cast(EngineOptions, {**self.options, **pool})
+
+
+class RedisConfig(BaseModel):
+    url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    max_connections: int | None = Field(default=None, ge=1)
+    socket_timeout: float | None = Field(default=None, ge=0)
+    socket_connect_timeout: float | None = Field(default=None, ge=0)
+    health_check_interval: float = Field(default=0, ge=0)
+    check: bool = False
+
+
+class Config(Settings):
+    model_config = SettingsConfigDict(
+        config_file=Path(getenv("PAPILIO_CONFIG", "config.yml")).expanduser(),
+        env_prefix="PAPILIO_",
+        env_nested_delimiter="__",
+        hide_input_in_errors=True,
+    )
+
+    name: str = "$project"
+    discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
+    fastapi: APIConfig = Field(default_factory=APIConfig)
+    run: RunConfig = Field(default_factory=RunConfig)
+    db: DBConfig | None = Field(default_factory=DBConfig)
+    redis: RedisConfig | None = None
+
+
+def load_config() -> Config:
+    explicit_path = getenv("PAPILIO_CONFIG")
+    if explicit_path is not None and not Path(explicit_path).expanduser().is_file():
+        raise FileNotFoundError(f"Unable to read config file {explicit_path!r}.")
+    return Config()

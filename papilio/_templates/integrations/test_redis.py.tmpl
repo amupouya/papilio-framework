@@ -1,0 +1,23 @@
+from asyncio import run
+from os import getenv
+
+import pytest
+from papilio_redis import Client
+from pydantic import SecretStr
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config, RedisConfig
+
+
+def test_redis_client_is_available_through_dishka() -> None:
+    url = getenv("PAPILIO_TEST_REDIS_URL")
+    if url is None:
+        pytest.skip("Set PAPILIO_TEST_REDIS_URL to an isolated Redis or Valkey instance.")
+    config = Config(redis=RedisConfig(url=SecretStr(url), check=True))
+
+    async def check() -> None:
+        async with command_scope(config) as scope:
+            client = await scope.get(Client[bytes])
+            assert await client.ping()
+
+    run(check())

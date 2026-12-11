@@ -1,0 +1,20 @@
+from dishka import Provider
+from papilio_redis import Client
+from papilio_redis.dishka import ClientProvider
+
+from ..config import Config
+
+
+def provider(config: Config) -> Provider | None:
+    options = config.redis
+    if options is None:
+        return None
+
+    client = Client.from_url(
+        options.url.get_secret_value(),
+        max_connections=options.max_connections,
+        socket_timeout=options.socket_timeout,
+        socket_connect_timeout=options.socket_connect_timeout,
+        health_check_interval=options.health_check_interval,
+    )
+    return ClientProvider(client, check=options.check)

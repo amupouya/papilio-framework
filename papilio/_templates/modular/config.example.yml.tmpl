@@ -1,0 +1,31 @@
+name: $project
+
+discovery:
+  roots: [$package.apps]
+  api: $api_section
+  providers: providers
+  cli: cli
+
+fastapi:
+  title: $project
+  version: 0.1.0
+
+run:
+  processes: [web]
+  procfile: null
+  host: 127.0.0.1
+  port: 8000
+  reload: false
+  workers: 1
+
+db:
+  url: sqlite+aiosqlite:///./local.db
+  # Optional. Omitted values follow the driver's native defaults.
+  # pool_size: 5
+  # max_overflow: 10
+  # pool_timeout: 30
+  # pool_pre_ping: true
+  # options:
+  #   echo: false
+  # session:
+  #   autoflush: false

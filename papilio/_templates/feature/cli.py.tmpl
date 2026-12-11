@@ -1,0 +1,25 @@
+from asyncio import run
+
+import typer
+from papilio_cli import Terminal
+
+from $contract import $reader
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+
+cli = typer.Typer(help="Run commands for the $slug app.")
+
+
+@cli.command()
+def show(ctx: typer.Context) -> None:
+    """Print the status of the $slug app."""
+    settings: Config | None = ctx.find_root().obj
+
+    async def read() -> str:
+        async with command_scope(settings) as scope:
+            service = await scope.get($reader)
+            status = service.read()
+            return status.status
+
+    status = run(read())
+    Terminal().out.print(status, markup=False, highlight=False, soft_wrap=True)

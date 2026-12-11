@@ -1,0 +1,18 @@
+import pytest
+from pydantic import ValidationError
+
+from $package.platform.config import RunConfig
+
+
+def test_run_config_rejects_reload_with_multiple_workers() -> None:
+    with pytest.raises(ValidationError, match="requires exactly one worker"):
+        RunConfig(reload=True, workers=2)
+
+
+def test_unset_run_values_use_defaults() -> None:
+    config = RunConfig(port=9010)
+
+    assert config.host == "127.0.0.1"
+    assert config.port == 9010
+    assert config.processes == ("web",)
+    assert RunConfig().port == 8000

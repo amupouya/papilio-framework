@@ -1,0 +1,57 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+from papilio_api.fastapi import Router
+
+from $package.platform.config import APIConfig, Config, DiscoveryConfig
+from $package.platform.web import create_app
+
+
+@pytest.mark.anyio
+async def test_web_discovers_feature_and_installs_error_handlers() -> None:
+    app = create_app(Config(name="Example", db=None))
+    transport = ASGITransport(app=app)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        health = await client.get("/health")
+        missing = await client.get("/missing")
+
+    assert health.json() == {
+        "success": True,
+        "data": {"name": "Example", "status": "ok"},
+    }
+    assert missing.status_code == 404
+    assert missing.json() == {
+        "success": False,
+        "error": {"code": "not_found", "detail": "Not Found"},
+    }
+
+
+@pytest.mark.anyio
+async def test_web_accepts_explicit_routers_and_configurable_discovery() -> None:
+    router = Router()
+
+    @router.get("/custom")
+    async def custom() -> str:
+        return "custom"
+
+    settings = Config(
+        name="CLI name",
+        fastapi=APIConfig(title="API name", docs_url=None),
+        discovery=DiscoveryConfig(roots=()),
+        db=None,
+    )
+    app = create_app(settings, extra_routers=(router,))
+    assert app.title == "API name"
+    transport = ASGITransport(app=app)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        custom_response = await client.get("/custom")
+        health = await client.get("/health")
+        docs = await client.get("/docs")
+    assert custom_response.json() == "custom"
+    assert health.status_code == 404
+    assert docs.status_code == 404

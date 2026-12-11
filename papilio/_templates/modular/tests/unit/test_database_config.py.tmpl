@@ -1,0 +1,40 @@
+from pathlib import Path
+
+import pytest
+
+from $package.platform.config import Config, DBConfig
+
+
+def test_database_defaults_to_local_sqlite_and_native_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = Config()
+
+    assert settings.db is not None
+    assert settings.db.url.get_secret_value() == "sqlite+aiosqlite:///./local.db"
+    assert settings.db.engine_options() == {}
+    assert settings.db.session is None
+    assert Config(db=None).db is None
+
+
+def test_pool_settings_preserve_native_options() -> None:
+    database = DBConfig(pool_size=3, options={"echo": False, "pool_reset_on_return": None})
+
+    assert database.engine_options() == {
+        "pool_size": 3,
+        "echo": False,
+        "pool_reset_on_return": None,
+    }
+
+
+def test_database_environment_override_preserves_other_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PAPILIO_DB__POOL_SIZE", "8")
+    config = Config()
+
+    assert config.db is not None
+    assert config.db.engine_options() == {"pool_size": 8}
+    assert config.db.url.get_secret_value() == "sqlite+aiosqlite:///./local.db"

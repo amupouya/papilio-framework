@@ -1,0 +1,14 @@
+from papilio_api.fastapi import Router
+from papilio_api.fastapi.dependencies.dishka import DishkaRoute, FromDishka
+from papilio_api.responses.pydantic import Result
+
+from $contract import $reader
+from $domain import $status_type$view_import
+
+router = Router(route_class=DishkaRoute)
+
+
+@router.get("/$slug", name="$module")
+async def read_status(service: FromDishka[$reader]) -> Result[$status_type]:
+    status = service.read()
+    return $view

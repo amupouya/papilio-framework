@@ -1,0 +1,17 @@
+from collections.abc import Sequence
+
+from papilio_tools.discovery import from_path, load_modules
+
+
+def feature_modules(roots: Sequence[str], *sections: str) -> dict[str, list[str]]:
+    """Find declaration modules under the selected feature packages."""
+    matches: dict[str, dict[str, None]] = {section: {} for section in sections}
+    for root in load_modules(*roots):
+        for name in from_path(root):
+            if name == root.__name__:
+                continue
+            parts = name.removeprefix(f"{root.__name__}.").split(".")
+            for section, names in matches.items():
+                if section in parts:
+                    names[name] = None
+    return {section: list(names) for section, names in matches.items()}

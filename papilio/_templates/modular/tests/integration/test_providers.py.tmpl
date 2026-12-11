@@ -1,0 +1,48 @@
+from asyncio import run
+from pathlib import Path
+
+from papilio_db.sqlalchemy import AsyncSession, Engine
+from papilio_db.sqlalchemy.engine import AsyncAdaptedQueuePool
+from pydantic import SecretStr
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config, DBConfig
+
+
+def test_native_engine_provider_opens_and_closes_a_sqlite_session() -> None:
+    config = Config(db=DBConfig(url=SecretStr("sqlite+aiosqlite://")))
+
+    async def check() -> None:
+        async with command_scope(config) as scope:
+            session = await scope.get(AsyncSession)
+            assert await session.ping()
+
+    run(check())
+
+
+def test_database_uses_configured_pool_and_session(tmp_path: Path) -> None:
+    url = SecretStr(f"sqlite+aiosqlite:///{tmp_path / 'pool.db'}")
+    database = DBConfig(
+        url=url,
+        pool_size=3,
+        max_overflow=1,
+        pool_timeout=7,
+        options={"echo": True},
+        session={"autoflush": False},
+    )
+    config = Config(db=database)
+
+    async def check() -> None:
+        async with command_scope(config) as scope:
+            engine = await scope.get(Engine)
+            pool = engine.native.pool
+            assert isinstance(pool, AsyncAdaptedQueuePool)
+            assert pool.size() == 3
+            assert pool.timeout() == 7
+            assert engine.native.echo is True
+
+            session = await scope.get(AsyncSession)
+            assert session.autoflush is False
+            assert await session.ping()
+
+    run(check())
