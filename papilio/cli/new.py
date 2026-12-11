@@ -1,0 +1,63 @@
+from importlib.resources import files
+from importlib.resources.abc import Traversable
+from keyword import iskeyword
+from pathlib import Path
+from re import fullmatch
+from shutil import copyfile
+from string import Template
+from sys import stdlib_module_names
+
+from .features import feature_files, write_new_files
+from .layouts import Layout
+
+
+def project_names(name: str) -> tuple[str, str]:
+    """Return a distribution name and a sibling-safe Python package name."""
+    slug = name.replace("_", "-")
+    package = name.replace("-", "_")
+    if (
+        fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", slug) is None
+        or iskeyword(package)
+        or package in stdlib_module_names
+        or package == "papilio"
+    ):
+        raise ValueError(f"{name!r} is not available as a Python project name.")
+    return slug, package
+
+
+def create_project(name: str, path: Path | None = None, layout: Layout = Layout.MODULAR) -> Path:
+    slug, package = project_names(name)
+    target = Path(slug) if path is None else path
+    target = target.absolute()
+    sources = files("papilio").joinpath("_templates")
+    service = layout.feature_paths("health")["services/read.py"]
+    service = service.removesuffix(".py").replace("/", ".")
+    values = {
+        "health_service": f"{package}.apps.{service}",
+        "project": slug,
+        "package": package,
+        "layout": layout.value,
+        "api_section": layout.api_section,
+        "cli_owner": layout.cli_owner,
+    }
+    target.mkdir(parents=True, exist_ok=False)
+    _render(sources.joinpath("modular"), target, values)
+    apps = target / "src" / package / "apps"
+    health = feature_files(apps, package, layout, "health", "health")
+    write_new_files(health)
+    copyfile(target / "config.example.yml", target / "config.yml")
+    return target
+
+
+def _render(source: Traversable, target: Path, values: dict[str, str]) -> None:
+    for resource in source.iterdir():
+        name = resource.name.removesuffix(".tmpl")
+        if resource.is_dir():
+            destination = target / name if name != "project" else target / "src" / values["package"]
+            destination.mkdir(parents=True)
+            _render(resource, destination, values)
+            continue
+        destination = target / (".gitignore" if name == "gitignore" else name)
+        template = Template(resource.read_text(encoding="utf-8"))
+        rendered = template.substitute(values)
+        destination.write_text(rendered, encoding="utf-8")

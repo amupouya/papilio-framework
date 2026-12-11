@@ -1,0 +1,81 @@
+[build-system]
+requires = ["hatchling>=1.32,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "papilio"
+version = "0.1.0"
+description = "Application framework for the Papilio ecosystem"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "packaging>=24,<27",
+    "papilio-cli>=0.1.0,<0.2",
+    "papilio-tools>=0.4.0,<0.5",
+    "ruamel.yaml>=0.18,<0.20",
+    "tomlkit>=0.13,<1",
+    "typer>=0.27,<1",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
+[project.scripts]
+papilio = "papilio.cli:main"
+
+[project.urls]
+Repository = "https://github.com/amupouya/papilio-framework"
+Documentation = "https://github.com/amupouya/papilio-framework/tree/main/docs"
+Changelog = "https://github.com/amupouya/papilio-framework/blob/main/CHANGELOG.md"
+Issues = "https://github.com/amupouya/papilio-framework/issues"
+
+[dependency-groups]
+build = ["build>=1.2,<2", "twine>=6,<8"]
+dev = [
+    { include-group = "build" },
+    "pytest>=9,<10",
+    "pyright>=1.1.390,<2",
+    "ruff>=0.15,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["papilio"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "assets",
+    "docs",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.fa.md",
+    "README.md",
+    "papilio",
+    "pyproject.toml",
+    "tests",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration"]
+addopts = "--import-mode=importlib --strict-markers"
+
+[tool.pyright]
+include = ["papilio", "tests"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
