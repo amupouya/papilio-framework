@@ -1,0 +1,225 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a verified tag to PyPI and GitHub Releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.publish && 'publish' || 'verify' }}
+  cancel-in-progress: ${{ !inputs.publish }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - name: Require a tag when publishing
+        if: inputs.publish && github.ref_type != 'tag'
+        run: |
+          echo '::error::Select a version tag to publish.'
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade 'pip>=25.1'
+          .venv/bin/python -m pip install --group dev .
+          .venv/bin/python -m ruff check .
+          .venv/bin/python -m ruff format --check .
+          .venv/bin/pyright
+          .venv/bin/python -m pytest
+          .venv/bin/python -m build
+          .venv/bin/python -m twine check --strict dist/*
+      - name: Verify the tag and prepare its release notes
+        if: matrix.python == '3.13' && github.ref_type == 'tag'
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          expected = f"v{version}"
+          if os.environ["GITHUB_REF_NAME"] != expected:
+              raise SystemExit(f"The version in pyproject.toml requires tag {expected}.")
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          notes = changelog.partition(f"\n## {version}\n")[2].split("\n## ", 1)[0].strip()
+          if not notes:
+              raise SystemExit(f"Missing release notes for {version}.")
+          Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.python == '3.13' && github.ref_type == 'tag'
+        with:
+          name: release-artifacts
+          path: |
+            dist/
+            release-notes.md
+          if-no-files-found: error
+      - name: Test the wheel outside the checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/framework"
+          wheels=(dist/*.whl)
+          "$RUNNER_TEMP/framework/bin/python" -m pip install "${wheels[0]}"
+          cd "$RUNNER_TEMP"
+          for layout in modular layered mvc; do
+            "$RUNNER_TEMP/framework/bin/papilio" new "smoke-$layout" --layout "$layout"
+            "$RUNNER_TEMP/framework/bin/papilio" add app billing --path "smoke-$layout"
+          done
+      - name: Install and run local development tools from the wheel
+        if: matrix.python == '3.13'
+        working-directory: ${{ runner.temp }}/smoke-modular
+        run: |
+          cli="$RUNNER_TEMP/framework/bin/papilio"
+          "$cli" add agents codex claude
+          "$cli" add tool graphify ast-grep --agent codex --dry-run
+          test ! -d .papilio/tools
+          "$cli" add tool graphify ast-grep --agent codex
+          test -f .agents/skills/papilio-graphify/SKILL.md
+          test ! -e .claude/skills/papilio-graphify/SKILL.md
+          "$cli" tool graphify extract src --code-only --out .papilio/graphs/project
+          "$cli" tool graphify explain create_app --graph .papilio/graphs/project/graphify-out/graph.json
+          "$cli" tool ast-grep outline src/smoke_modular/platform/web.py
+      - name: Test generated projects
+        if: matrix.python == '3.13' || matrix.python == '3.14'
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m venv projects
+          projects/bin/python -m pip install --upgrade 'pip>=25.1'
+          for layout in modular layered mvc; do
+            (
+              cd "smoke-$layout"
+              ../projects/bin/python -m pip install --group test .
+              ../projects/bin/python -m pytest
+            )
+          done
+
+  addons:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:8.0
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install --upgrade 'pip>=25.1'
+          python -m pip install .
+          cd "$RUNNER_TEMP"
+          papilio new addons-demo
+          cd addons-demo
+          papilio add tools numeric
+          papilio add redis
+          papilio doctor
+          python -m pip install --group test .
+          python -c 'from papilio_tools import numeric; assert numeric.sum(numeric.array([2, 4], dtype=numeric.i32)) == 6'
+          python -m pytest tests/integration/test_redis.py
+        env:
+          PAPILIO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
+
+  publish-package:
+    name: Publish to PyPI
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.publish
+    needs: [package, addons]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/papilio/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-artifacts
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+
+  published-package:
+    name: Verify the public PyPI package
+    needs: publish-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - working-directory: ${{ runner.temp }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          for attempt in 1 2 3 4 5; do
+            if python -m pip install --no-cache-dir --index-url https://pypi.org/simple "papilio==$version"; then
+              break
+            fi
+            test "$attempt" -lt 5 || exit 1
+            sleep 5
+          done
+          python -m pip check
+          test "$(papilio --version)" = "$version"
+          papilio new public-smoke
+          papilio add agents codex --path public-smoke
+
+  github-release:
+    name: Create GitHub release
+    needs: published-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-artifacts
+      - name: Publish release notes and distributions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          flags=()
+          if [[ "$version" =~ (a|b|rc|\.dev)[0-9]+ ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md "${flags[@]}"
+
+  notify-release:
+    name: Announce the release on Telegram
+    if: vars.TELEGRAM_CHANNEL != ''
+    needs: github-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: amupouya/papilio-relay@3032d55048f596b84ecb762ae69e8b38ba94309a
+        with:
+          release-tag: ${{ github.ref_name }}
+          bot-token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          channel: ${{ vars.TELEGRAM_CHANNEL }}
+          projects: ${{ vars.PAPILIO_RELAY_PROJECTS }}
