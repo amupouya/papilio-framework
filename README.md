@@ -11,10 +11,10 @@
 ## Run your first app
 
 The default starter uses Python 3.13 or 3.14, FastAPI, SQLAlchemy with SQLite,
-and Dishka. Install the framework from this checkout.
+and Dishka. Install the framework from PyPI to get the `papilio` command.
 
 ```bash
-python -m pip install .
+python -m pip install papilio-framework
 papilio new orders
 cd orders
 python -m pip install -e .

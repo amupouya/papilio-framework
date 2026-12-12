@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.1.0
+## 0.1.1
+
+First PyPI release as `papilio-framework`. Install it with
+`pip install papilio-framework` and invoke it with `papilio`.
 
 - Set up the Papilio package and restore its original logo variants.
 - Generate a modular project with feature-owned commands and configurable

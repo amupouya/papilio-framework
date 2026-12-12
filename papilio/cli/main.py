@@ -32,7 +32,7 @@ def root(
 ) -> None:
     """Create and manage Papilio projects."""
     if show_version:
-        Terminal().out.print(version("papilio"), highlight=False)
+        Terminal().out.print(version("papilio-framework"), highlight=False)
         raise typer.Exit()
 
 

@@ -11,10 +11,10 @@
 ## اولین برنامه را اجرا کن
 
 قالب پیش‌فرض با پایتون ۳.۱۳ یا ۳.۱۴، FastAPI، SQLAlchemy همراه SQLite و
-Dishka اجرا می‌شود. فریمورک را از همین checkout نصب کن.
+Dishka اجرا می‌شود. فریمورک را از PyPI نصب کن تا فرمان `papilio` در دسترس باشد.
 
 ```bash
-python -m pip install .
+python -m pip install papilio-framework
 papilio new orders
 cd orders
 python -m pip install -e .
