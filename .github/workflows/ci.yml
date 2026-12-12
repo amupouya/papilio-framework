@@ -154,7 +154,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/project/papilio/
+      url: https://pypi.org/project/papilio-framework/
     permissions:
       id-token: write
     steps:
@@ -176,7 +176,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           for attempt in 1 2 3 4 5; do
-            if python -m pip install --no-cache-dir --index-url https://pypi.org/simple "papilio==$version"; then
+            if python -m pip install --no-cache-dir --index-url https://pypi.org/simple "papilio-framework==$version"; then
               break
             fi
             test "$attempt" -lt 5 || exit 1
