@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from keyword import iskeyword
@@ -6,6 +7,7 @@ from re import fullmatch
 from string import Template
 from sys import stdlib_module_names
 
+from .agents import agent_files
 from .features import feature_files, write_new_files
 from .layouts import Layout
 
@@ -24,12 +26,19 @@ def project_names(name: str) -> tuple[str, str]:
     return slug, package
 
 
-def create_project(name: str, path: Path | None = None, layout: Layout = Layout.MODULAR) -> Path:
+def create_project(
+    name: str,
+    path: Path | None = None,
+    layout: Layout = Layout.MODULAR,
+    *,
+    agents: Sequence[str] = (),
+) -> Path:
     slug, package = project_names(name)
     target = Path(slug) if path is None else path
     target = target.absolute()
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"Project path already exists: {target}")
+    instructions = agent_files(target, layout, agents)
     sources = files("papilio").joinpath("_templates")
     service = layout.feature_paths("health")["services/read.py"]
     service = service.removesuffix(".py").replace("/", ".")
@@ -47,6 +56,7 @@ def create_project(name: str, path: Path | None = None, layout: Layout = Layout.
     health = feature_files(apps, package, layout, "health", "health")
     changes.update(health)
     changes[target / "config.yml"] = changes[target / "config.example.yml"]
+    changes.update(instructions)
     write_new_files(changes, new_root=target)
     return target
 

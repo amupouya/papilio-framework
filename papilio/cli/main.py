@@ -10,6 +10,7 @@ from ruamel.yaml.error import YAMLError
 from tomlkit.exceptions import ParseError
 
 from ._display import installation
+from .agents import new_agents
 from .apps import plan_app
 from .catalog import capabilities, select
 from .changes import apply_changes
@@ -42,10 +43,16 @@ def new(
     name: str,
     path: Annotated[Path | None, typer.Option(help="Destination directory.")] = None,
     layout: Annotated[Layout, typer.Option(help="Project architecture.")] = Layout.MODULAR,
+    agents: Annotated[
+        list[str] | None,
+        typer.Option("--agent", help="Project agent ID. Repeat to replace PAPILIO_AGENTS."),
+    ] = None,
+    no_agents: Annotated[bool, typer.Option("--no-agents", help="Ignore PAPILIO_AGENTS.")] = False,
 ) -> None:
     """Create a Papilio project."""
     try:
-        project = create_project(name, path, layout)
+        selected = new_agents(agents, disabled=no_agents)
+        project = create_project(name, path, layout, agents=selected)
     except (ValueError, OSError) as exc:
         _failed(exc)
     Terminal().out.print(f"Created {project}", markup=False, highlight=False, style="green")
