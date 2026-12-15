@@ -76,6 +76,40 @@ def test_invalid_config_blocks_recipe_before_writing_manifest(project: Path) -> 
     assert manifest.read_bytes() == initial
 
 
+def test_add_cache_wires_config_providers_and_execution_once(project: Path) -> None:
+    runner = CliRunner()
+    command = ["add", "cache", "--path", str(project)]
+    source = project / "src" / "orders_demo"
+    adapter = source / "platform" / "integrations" / "cache.py"
+    manifest = project / "pyproject.toml"
+    result = runner.invoke(main, [*command, "--dry-run"], terminal_width=140)
+    assert result.exit_code == 0, result.output
+    assert "cache.py" in result.output
+    assert not adapter.exists()
+
+    result = runner.invoke(main, command)
+    assert result.exit_code == 0, result.output
+    requirements = [
+        Requirement(value)
+        for value in loads(manifest.read_text(encoding="utf-8"))["project"]["dependencies"]
+    ]
+    (cache,) = [requirement for requirement in requirements if requirement.name == "papilio-cache"]
+    assert cache.extras == {"dishka", "layered"}
+    assert "0.1.0" not in cache.specifier
+    assert "0.1.1" in cache.specifier
+    config = source / "platform" / "config.py"
+    web = source / "platform" / "web.py"
+    cli = source / "cli" / "scope.py"
+    assert "cache: CacheConfig | None" in config.read_text(encoding="utf-8")
+    assert "add_middleware(CacheMiddleware)" in web.read_text(encoding="utf-8")
+    assert "cache.bind(await resolve_cache" in cli.read_text(encoding="utf-8")
+    files = (adapter, manifest, config, web, cli, project / "config.yml")
+    before = [path.read_bytes() for path in files]
+    rerun = runner.invoke(main, command)
+    assert rerun.exit_code == 0, rerun.output
+    assert [path.read_bytes() for path in files] == before
+
+
 def test_add_all_tools_registers_every_optional_extra(project: Path) -> None:
     result = CliRunner().invoke(main, ["add", "tools", "all", "--path", str(project)])
     assert result.exit_code == 0, result.output

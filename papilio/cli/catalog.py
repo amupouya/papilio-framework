@@ -79,6 +79,13 @@ CATALOG = (
             "sqlalchemy-pgvector",
         ),
     ),
+    Capability(
+        "cache",
+        "app",
+        "papilio-cache[dishka,layered]>=0.1.1,<0.2",
+        "Configure the application cache and its decorators.",
+        "recipe",
+    ),
     *_extras(
         "cache",
         "papilio-cache",
@@ -254,6 +261,8 @@ def select(group: str, names: list[str], broker: str | None = None) -> tuple[Cap
     by_name = {entry.name: entry for entry in entries}
     if not names and group == "redis":
         names = ["client"]
+    if not names and group == "cache":
+        names = ["app"]
     if not names:
         raise ValueError(f"Select an option from 'papilio list {group}'.")
     if broker is not None:

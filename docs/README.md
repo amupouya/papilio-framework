@@ -147,8 +147,44 @@ existing Redis section. Omit the URL inside an enabled Redis section to use
 generated integration test with `PAPILIO_TEST_REDIS_URL` pointing to an
 isolated service.
 
-The remaining catalog options register their published dependencies. Each
-native configuration and provider recipe can be added independently.
+## Add caching to a project
+
+```bash
+papilio add cache
+python -m pip install -e .
+```
+
+The recipe adds an application-scoped backend and binds it for web requests
+and CLI commands. It preserves existing Redis and cache settings. Its example
+uses the local Memory backend.
+
+```yaml
+cache:
+  backend: memory
+  ttl: 300
+```
+
+Select `redis` to share values through the configured `redis.url`, or
+`layered` to keep bounded local copies in each worker. The layered backend
+uses the same client for cross-worker invalidation. Set `local_ttl` in seconds
+and `max_entries` to tune local storage. Use a distinct `namespace` when
+deployments use the same Redis server without sharing data. Set `cache: null`
+to run decorated reads directly.
+
+```python
+from papilio_cache import cache
+
+
+@cache.cached
+async def read_name(account_id: int) -> str:
+    return await load_name(account_id)
+```
+
+Use explicit keys for identities shared by readers, batches and invalidation.
+Run invalidation after the database commits. The Redis-backed object format
+stores Python state and requires a cache namespace with trusted writers.
+
+The remaining catalog options register their published dependencies.
 
 ## Add an application to an existing project
 

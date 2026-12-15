@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Add a `papilio add cache` recipe that configures Memory, Redis or layered caching.
+- Bind the selected backend in the generated web and CLI scopes and reuse the
+  application Redis client for cache operations and layered invalidation.
+
 ## 0.1.1
 
 First PyPI release as `papilio-framework`. Install it with
