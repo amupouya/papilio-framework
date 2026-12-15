@@ -155,8 +155,14 @@ python -m pip install -e .
 ```
 
 The recipe adds an application-scoped backend and binds it for web requests
-and CLI commands. It preserves existing Redis and cache settings. Its example
-uses the local Memory backend.
+and CLI commands. Memory caching works without installing Redis. The recipe
+preserves existing settings and leaves your application code intact.
+
+For a starter that predates cache support, compare `platform/config.py`,
+`platform/discovery.py`, `platform/web.py` and `cli/scope.py` with a fresh
+project of the same layout. Merge any missing cache hooks before running
+`papilio add cache`. Preview platform changes with `papilio reset platform`.
+The reset command leaves CLI files and integration adapters in place.
 
 ```yaml
 cache:
@@ -164,7 +170,9 @@ cache:
   ttl: 300
 ```
 
-Select `redis` to share values through the configured `redis.url`, or
+For shared caching, run `papilio add redis` and reinstall the project. Either
+installation order works. Select `redis` to share values through the configured
+`redis.url`, or
 `layered` to keep bounded local copies in each worker. The layered backend
 uses the same client for cross-worker invalidation. Set `local_ttl` in seconds
 and `max_entries` to tune local storage. Use a distinct `namespace` when

@@ -1,6 +1,6 @@
 from os import getenv
 from pathlib import Path
-from typing import Self, cast
+from typing import Literal, Self, cast
 
 from papilio_db.sqlalchemy.engine import EngineOptions, SessionOptions
 from papilio_tools.settings import Settings, SettingsConfigDict
@@ -59,8 +59,16 @@ class RedisConfig(BaseModel):
     max_connections: int | None = Field(default=None, ge=1)
     socket_timeout: float | None = Field(default=None, ge=0)
     socket_connect_timeout: float | None = Field(default=None, ge=0)
-    health_check_interval: float = Field(default=0, ge=0)
+    health_check_interval: int = Field(default=0, ge=0)
     check: bool = False
+
+
+class CacheConfig(BaseModel):
+    backend: Literal["memory", "redis", "layered"] = "memory"
+    ttl: int = Field(default=300, gt=0)
+    local_ttl: int = Field(default=2, gt=0)
+    max_entries: int = Field(default=1024, gt=0)
+    namespace: str | None = Field(default=None, min_length=1)
 
 
 class Config(Settings):
@@ -77,6 +85,7 @@ class Config(Settings):
     run: RunConfig = Field(default_factory=RunConfig)
     db: DBConfig | None = Field(default_factory=DBConfig)
     redis: RedisConfig | None = None
+    cache: CacheConfig | None = None
 
 
 def load_config() -> Config:

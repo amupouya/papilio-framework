@@ -1,6 +1,7 @@
 from dishka import Provider
 from papilio_redis import Client
 from papilio_redis.dishka import ClientProvider
+from papilio_redis.options import ClientOptions
 
 from ..config import Config
 
@@ -10,11 +11,13 @@ def provider(config: Config) -> Provider | None:
     if options is None:
         return None
 
-    client = Client.from_url(
-        options.url.get_secret_value(),
-        max_connections=options.max_connections,
+    connection = ClientOptions(
         socket_timeout=options.socket_timeout,
         socket_connect_timeout=options.socket_connect_timeout,
         health_check_interval=options.health_check_interval,
     )
+    if options.max_connections is not None:
+        connection["max_connections"] = options.max_connections
+    url = options.url.get_secret_value()
+    client = Client.from_url(url, **connection)
     return ClientProvider(client, check=options.check)

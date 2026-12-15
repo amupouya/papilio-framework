@@ -12,6 +12,7 @@ from tomlkit.exceptions import ParseError
 from ._display import installation
 from .apps import plan_app
 from .catalog import capabilities, select
+from .changes import apply_changes
 from .features import write_new_files
 from .layouts import Layout
 from .new import create_project
@@ -31,7 +32,8 @@ def root(
 ) -> None:
     """Create and manage Papilio projects."""
     if show_version:
-        Terminal().out.print(version("papilio-framework"), highlight=False)
+        installed_version = version("papilio-framework")
+        Terminal().out.print(installed_version, highlight=False)
         raise typer.Exit()
 
 
@@ -62,10 +64,12 @@ def list_capabilities(group: Annotated[str | None, typer.Argument()] = None) -> 
         for entry in entries:
             groups[entry.group] = groups.get(entry.group, 0) + 1
         overview = [(name, str(size), f"papilio list {name}") for name, size in groups.items()]
-        terminal.out.print(table(("Group", "Options", "Explore"), overview, title="Capabilities"))
+        summary = table(("Group", "Options", "Explore"), overview, title="Capabilities")
+        terminal.out.print(summary)
         return
     rows = ((entry.name, entry.requirement, entry.mode, entry.description) for entry in entries)
-    terminal.out.print(table(("Option", "Dependency", "Setup", "Purpose"), rows, title=group))
+    output = table(("Option", "Dependency", "Setup", "Purpose"), rows, title=group)
+    terminal.out.print(output)
 
 
 @app.command()
@@ -80,16 +84,19 @@ def add(
     root = path.absolute()
     if group == "tool":
         if broker is not None or not options:
-            _failed(ValueError("Usage: papilio add tool graphify|ast-grep"))
+            error = ValueError("Usage: papilio add tool graphify|ast-grep")
+            _failed(error)
         try:
-            tools = list(dict.fromkeys(DevelopmentTool(option) for option in options))
+            unique = dict.fromkeys(DevelopmentTool(option) for option in options)
+            tools = list(unique)
         except ValueError as exc:
             _failed(exc)
         _add_tools(root, tools, dry_run=dry_run)
         return
     if group == "app":
         if broker is not None or not options or len(options) != 1:
-            _failed(ValueError("Usage: papilio add app NAME"))
+            usage_error = ValueError("Usage: papilio add app NAME")
+            _failed(usage_error)
         _add_app(root, options[0], dry_run=dry_run)
         return
     terminal = Terminal()
@@ -98,17 +105,18 @@ def add(
         changes = plan_add(root, choices)
         if not dry_run and changes:
             with installation(terminal, "Applying project capabilities", 1) as advance:
-                for file, text in changes.items():
-                    file.write_text(text, encoding="utf-8")
+                apply_changes(root, changes)
                 advance("Project capabilities updated")
     except (ValueError, OSError, ParseError, YAMLError) as exc:
         _failed(exc)
     if changes:
         rows = [
-            ("Preview" if dry_run else "Updated", str(file.relative_to(root))) for file in changes
+            ("Preview" if dry_run else "Updated", file.relative_to(root).as_posix())
+            for file in changes
         ]
         title = "Capability preview" if dry_run else "Project capabilities"
-        terminal.out.print(table(("Action", "File"), rows, title=title))
+        output = table(("Action", "File"), rows, title=title)
+        terminal.out.print(output)
     else:
         terminal.message("Project is already up to date.")
     if any(entry.mode == "dependency" for entry in choices):
@@ -128,8 +136,9 @@ def _add_app(root: Path, name: str, *, dry_run: bool) -> None:
     except (ValueError, OSError, ParseError) as exc:
         _failed(exc)
     action = "Preview" if dry_run else "Created"
-    rows = [(action, str(file.relative_to(root))) for file in changes]
-    terminal.out.print(table(("Action", "File"), rows, title=f"App · {name}"))
+    rows = [(action, file.relative_to(root).as_posix()) for file in changes]
+    output = table(("Action", "File"), rows, title=f"App · {name}")
+    terminal.out.print(output)
 
 
 def _add_tools(root: Path, tools: list[DevelopmentTool], *, dry_run: bool) -> None:
@@ -157,7 +166,8 @@ def _add_tools(root: Path, tools: list[DevelopmentTool], *, dry_run: bool) -> No
         if isinstance(details, bytes):
             details = details.decode(errors="replace")
         if isinstance(details, str) and details.strip():
-            terminal.err.print(details.strip(), markup=False, highlight=False, soft_wrap=True)
+            details_text = details.strip()
+            terminal.err.print(details_text, markup=False, highlight=False, soft_wrap=True)
         terminal.message(f"Tool installation failed with exit code {exc.returncode}.", tone="error")
         raise typer.Exit(1) from exc
     except (ValueError, OSError, ParseError) as exc:
@@ -165,7 +175,8 @@ def _add_tools(root: Path, tools: list[DevelopmentTool], *, dry_run: bool) -> No
     if updated != original:
         action = "Preview" if dry_run else "Updated"
         title = "Tool installation preview" if dry_run else "Installed development tools"
-        terminal.out.print(table(("Action", "File"), [(action, manifest.name)], title=title))
+        output = table(("Action", "File"), [(action, manifest.name)], title=title)
+        terminal.out.print(output)
     for tool in tools:
         if dry_run:
             terminal.message(f"Will install {tool} in .papilio/tools/")
@@ -184,7 +195,8 @@ def _add_tools(root: Path, tools: list[DevelopmentTool], *, dry_run: bool) -> No
 def tool_command(ctx: typer.Context, tool: DevelopmentTool) -> None:
     """Run an installed development tool with its native arguments."""
     try:
-        status = run_tool(Path.cwd(), tool, ctx.args)
+        root = Path.cwd()
+        status = run_tool(root, tool, ctx.args)
     except (ValueError, OSError) as exc:
         _failed(exc)
     if status:
@@ -245,7 +257,8 @@ def reset(
 ) -> None:
     """Preview or restore managed platform files from the starter."""
     if target != "platform":
-        _failed(ValueError("Usage: papilio reset platform"))
+        error = ValueError("Usage: papilio reset platform")
+        _failed(error)
     root = path.absolute()
     try:
         changes = plan_reset(root, files or [])
@@ -257,12 +270,14 @@ def reset(
         terminal.message("Selected platform files match the starter.")
         return
     action = "Restored" if apply else "Preview"
-    rows = [(action, str(file.relative_to(root))) for file in changes]
-    terminal.out.print(table(("Action", "File"), rows, title="Platform files"))
+    rows = [(action, file.relative_to(root).as_posix()) for file in changes]
+    output = table(("Action", "File"), rows, title="Platform files")
+    terminal.out.print(output)
     if backup is not None:
         terminal.message(f"Backup: {backup.relative_to(root)}", tone="success")
 
 
 def _failed(error: Exception) -> Never:
-    Terminal().message(str(error), tone="error")
+    text = str(error)
+    Terminal().message(text, tone="error")
     raise typer.Exit(1) from error

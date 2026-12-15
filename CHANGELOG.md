@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Keep cache bindings across platform resets and enable memory caching
+  independently of Redis. Check cache configuration with `papilio doctor`.
+- Stage dependency and integration edits before applying them and restore
+  earlier files if an update fails.
+
 - Remove `papilio add agents`, the bundled agent guides and skills, and the
   `--agent` option for tool installation. Install Graphify and ast-grep with
   `papilio add tool graphify ast-grep`.

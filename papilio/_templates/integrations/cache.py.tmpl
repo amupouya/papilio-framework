@@ -1,67 +1,25 @@
-from collections.abc import AsyncGenerator
 from datetime import timedelta
-from typing import TYPE_CHECKING, Literal
 
-from dishka import AsyncContainer, Provider, Scope
+from dishka import AsyncContainer, Provider
 from papilio_cache import CacheBackend, cache
-from papilio_cache.layered import open_layered_cache
+from papilio_cache.dishka import CacheProvider
 from papilio_cache.memory import AsyncMemoryCache
-from papilio_cache.redis import RedisCache
-from papilio_redis import Client
-from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as ASGIScope
 
-if TYPE_CHECKING:
-    from ..config import Config
+from ..config import Config
 
 
-class CacheConfig(BaseModel):
-    backend: Literal["memory", "redis", "layered"] = "memory"
-    ttl: int = Field(default=300, gt=0)
-    local_ttl: int = Field(default=2, gt=0)
-    max_entries: int = Field(default=1024, gt=0)
-    namespace: str | None = Field(default=None, min_length=1)
-
-
-def provider(config: "Config") -> Provider | None:
+def provider(config: Config) -> Provider | None:
     options = config.cache
-    if options is None:
+    if options is None or options.backend != "memory":
         return None
-
-    bindings = Provider(scope=Scope.APP)
     ttl = timedelta(seconds=options.ttl)
-    if options.backend == "memory":
-        memory = AsyncMemoryCache[object](max_entries=options.max_entries, ttl=ttl)
-        bindings.provide(lambda: memory, provides=CacheBackend)
-        return bindings
-
-    redis_options = config.redis
-    if redis_options is None:
-        raise ValueError("Configure redis.url for the selected cache backend.")
-    if options.backend == "layered" and redis_options.max_connections == 1:
-        raise ValueError("The layered cache needs a Redis connection for invalidation.")
-
-    namespace = options.namespace or config.name
-
-    async def open_backend(client: Client[bytes]) -> AsyncGenerator[CacheBackend]:
-        if options.backend == "layered":
-            async with open_layered_cache(
-                client,
-                namespace=namespace,
-                ttl=ttl,
-                local_ttl=timedelta(seconds=options.local_ttl),
-                max_entries=options.max_entries,
-            ) as backend:
-                yield backend
-        else:
-            yield RedisCache.for_objects(client, namespace=namespace, ttl=ttl)
-
-    bindings.provide(open_backend)
-    return bindings
+    memory = AsyncMemoryCache[object](max_entries=options.max_entries, ttl=ttl)
+    return CacheProvider(memory, provides=CacheBackend)
 
 
-async def resolve_cache(container: AsyncContainer, config: "Config") -> CacheBackend | None:
+async def resolve_cache(container: AsyncContainer, config: Config) -> CacheBackend | None:
     return None if config.cache is None else await container.get(CacheBackend)
 
 

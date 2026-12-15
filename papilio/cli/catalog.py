@@ -82,7 +82,7 @@ CATALOG = (
     Capability(
         "cache",
         "app",
-        "papilio-cache[dishka,layered]>=0.1.1,<0.2",
+        "papilio-cache[dishka,memory]>=0.1.1,<0.2",
         "Configure the application cache and its decorators.",
         "recipe",
     ),

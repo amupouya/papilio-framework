@@ -1,0 +1,40 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+from papilio_api.fastapi import Router
+from papilio_cache import cache
+
+from $package.cli.scope import command_scope
+from $package.platform.config import CacheConfig, Config
+from $package.platform.web import create_app
+
+
+@pytest.mark.anyio
+async def test_cache_is_shared_within_each_process_scope() -> None:
+    settings = Config(db=None, redis=None, cache=CacheConfig())
+    calls = 0
+
+    @cache.cached
+    async def read() -> int:
+        nonlocal calls
+        calls += 1
+        return calls
+
+    router = Router()
+
+    @router.get("/cached")
+    async def cached_read() -> int:
+        return await read()
+
+    app = create_app(settings, extra_routers=(router,))
+    transport = ASGITransport(app=app)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        first = await client.get("/cached")
+        second = await client.get("/cached")
+        assert first.json() == second.json() == 1
+
+    async with command_scope(settings):
+        assert await read() == 2
+        assert await read() == 2

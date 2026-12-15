@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from dishka import AsyncContainer, make_async_container
 
 from ..platform.config import Config, load_config
-from ..platform.discovery import feature_modules
+from ..platform.discovery import cache_integration, feature_modules
 from ..platform.providers import providers
 
 
@@ -14,5 +14,11 @@ async def command_scope(config: Config | None = None) -> AsyncIterator[AsyncCont
     discovery = settings.discovery
     modules = feature_modules(discovery.roots, discovery.providers)
     bindings = providers(settings, modules[discovery.providers])
+    adapter = cache_integration(enabled=settings.cache is not None)
     async with make_async_container(*bindings) as container, container() as scope:
-        yield scope
+        if adapter is None:
+            yield scope
+            return
+        backend = await adapter.resolve_cache(container, settings)
+        with adapter.cache.bind(backend):
+            yield scope
