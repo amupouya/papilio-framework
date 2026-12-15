@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Upgrade with `python -m pip install --upgrade papilio-framework`. Existing
+project files stay unchanged. This release includes the cache recipe from
+the 0.1.2 Git tag, which was never distributed on PyPI.
+
+### Upgrading from 0.1.x
+
+- Agent guides and skills are no longer bundled. Set `PAPILIO_STANDARDS_DIR`
+  to the absolute path of a local standards directory containing
+  `profiles/papilio/`. Run `papilio add agents codex --dry-run` before
+  installing into an existing project. Merge conflicting instructions manually.
+- Replace `papilio add tool graphify --agent codex` with
+  `papilio add tool graphify`. Tool installation no longer installs skills.
+- Before adding cache to a 0.1.x project for the first time, compare
+  `platform/config.py`, `platform/discovery.py`, `platform/web.py` and
+  `cli/scope.py` with a fresh project of the same layout. Merge missing
+  cache bindings before running `papilio add cache`.
+
+### Changes
 
 - Keep cache bindings across platform resets and enable memory caching
   independently of Redis. Check cache configuration with `papilio doctor`.
@@ -9,8 +28,6 @@
 - Add opt-in project instructions from a local Papilio standards checkout with
   `papilio new --agent` and `papilio add agents`. Preview existing projects
   with `--dry-run` and preserve edited files.
-- Remove bundled agent guides and skills and the `--agent` option for tool
-  installation. Install Graphify and ast-grep with `papilio add tool graphify ast-grep`.
 
 ## 0.1.2
 
