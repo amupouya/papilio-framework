@@ -6,10 +6,11 @@
   independently of Redis. Check cache configuration with `papilio doctor`.
 - Stage dependency and integration edits before applying them and restore
   earlier files if an update fails.
-
-- Remove `papilio add agents`, the bundled agent guides and skills, and the
-  `--agent` option for tool installation. Install Graphify and ast-grep with
-  `papilio add tool graphify ast-grep`.
+- Add opt-in project instructions from a local Papilio standards checkout with
+  `papilio new --agent` and `papilio add agents`. Preview existing projects
+  with `--dry-run` and preserve edited files.
+- Remove bundled agent guides and skills and the `--agent` option for tool
+  installation. Install Graphify and ast-grep with `papilio add tool graphify ast-grep`.
 
 ## 0.1.2
 

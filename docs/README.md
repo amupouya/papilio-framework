@@ -147,6 +147,83 @@ existing Redis section. Omit the URL inside an enabled Redis section to use
 generated integration test with `PAPILIO_TEST_REDIS_URL` pointing to an
 isolated service.
 
+## Project agent instructions
+
+Available in the development checkout. Install this revision with
+`python -m pip install .` from the framework root. Run the following in a
+workspace for new projects. Point the first variable at an absolute local
+standards checkout containing the Papilio profile.
+
+```bash
+export PAPILIO_STANDARDS_DIR="$HOME/src/standards"
+export PAPILIO_AGENTS="codex,claude"
+
+papilio new orders
+papilio new storefront --layout layered --agent copilot
+papilio new plain --no-agents
+```
+
+The first command creates `AGENTS.md`, `CLAUDE.md` and one shared set of
+guides. Repeat `--agent` to replace the entire environment selection for one
+project. Duplicate IDs and shared paths produce a single file. Use
+`--no-agents` on its own to suppress the default. With no selection or a blank
+default, generation ignores the standards directory.
+
+| ID | Project entry | Supported scope and limits |
+| --- | --- | --- |
+| `codex` | `AGENTS.md` | [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) reads one file per directory. Resolve a root `AGENTS.override.md` first. |
+| `generic` | `AGENTS.md` | For tools that read this project convention. Check the client's settings. |
+| `claude` | `CLAUDE.md` | [Claude Code](https://code.claude.com/docs/en/memory) loads project memory alongside applicable user and directory instructions. |
+| `gemini` | `GEMINI.md` | [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) uses this default context filename. Workspace trust and custom names affect discovery. |
+| `copilot` | `.github/copilot-instructions.md` | [Copilot repository instructions](https://docs.github.com/en/copilot/reference/custom-instructions-support) cover GitHub.com chat. Some clients also read agent files. |
+| `cursor` | `AGENTS.md` | [Cursor's current rules documentation](https://docs.grok.com/build/agents-window/rules) covers Grok Build's Agents Window and Terminal UI. No duplicate MDC rule is needed. |
+| `windsurf` | `AGENTS.md` | [Windsurf's current documentation](https://docs.devin.ai/desktop/devin-local/customizations) covers Devin Local. It also imports legacy `.windsurf/rules/` and `.windsurfrules` by default. |
+
+Select only the entries your clients need. For example, a Copilot surface
+that already reads your root `AGENTS.md` can use that file alone. Selecting
+`copilot` as well creates a separate repository-wide entry for surfaces
+that need it. Clients that load both may see the same instructions twice.
+Review existing native rules and local overrides before enabling a client.
+
+### Existing projects and updates
+
+Run inside an existing starter, or append `--path PATH`. The command requires
+explicit IDs and uses `[tool.papilio].layout` from the project manifest.
+It ignores `PAPILIO_AGENTS`.
+
+```bash
+papilio add agents codex claude --dry-run
+papilio add agents codex claude
+```
+
+The preview lists every create, identical skip and conflict. Both commands
+exit unsuccessfully on conflict without installing files. Review each reported
+path and compare with a fresh project of the same layout. Merge local changes
+manually. Keep handwritten instructions, resolve shadowing overrides and rerun
+the preview. Installation only creates missing files and skips byte-identical
+ones. A deliberately customized file remains a conflict if selected again.
+
+### What gets copied
+
+Under `profiles/papilio/`, Papilio reads UTF-8 `core.md`, exactly one of
+`layouts/modular.md`, `layouts/layered.md` or `layouts/mvc.md`, and the three
+guides below. Each entry contains the trimmed core and selected layout
+separated by one blank line, with a final newline, under 4096 UTF-8 bytes.
+There is no template substitution. The core should name these paths from the
+project root, including when read from the nested Copilot entry.
+
+| Source under the profile | Verbatim project copy |
+| --- | --- |
+| `guides/data.md` | `docs/engineering/papilio/guides/data.md` |
+| `guides/execution.md` | `docs/engineering/papilio/guides/execution.md` |
+| `guides/review.md` | `docs/engineering/papilio/guides/review.md` |
+
+This is a local snapshot. Papilio installs no skills, downloads no rules and
+changes no user settings. Running the application, adding an app, checking
+code and resetting platform files leave the snapshot alone. Review the
+generated text and check actual client behavior separately. Creating the
+files cannot guarantee that an agent reads the guides or follows every rule.
+
 ## Add caching to a project
 
 ```bash

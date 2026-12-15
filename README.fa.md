@@ -77,6 +77,9 @@ recipe ردیس علاوه بر وابستگی، تنظیمات و اتصال Di
 | رابط ترمینال | [papilio-cli](https://github.com/amupouya/papilio-cli) | نمایش مشترک Rich برای فرمان‌های هر پروژه. |
 | انتشار | [papilio-relay](https://github.com/amupouya/papilio-relay) | اعلان انتشار و pull request از GitHub Actions. |
 
+در نسخهٔ در حال توسعه می‌توانی [راهنمای Agentهای پروژه](docs/README.md#project-agent-instructions)
+را به انتخاب خودت از نسخهٔ محلی استانداردها کپی کنی. نصب ابزارها جداست.
+
 ## ابزارهای توسعه
 
 برای دنبال کردن ارتباط ماژول‌ها Graphify و برای جست‌وجوی ساختاری ast-grep

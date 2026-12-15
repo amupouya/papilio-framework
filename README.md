@@ -77,6 +77,9 @@ API. [Add packages and integrations](docs/README.md#select-a-layout-and-add-capa
 | Command-line UI | [papilio-cli](https://github.com/amupouya/papilio-cli) | Shared Rich presentation for project-owned commands. |
 | Release operations | [papilio-relay](https://github.com/amupouya/papilio-relay) | GitHub Actions notifications for releases and pull requests. |
 
+The development version can copy [project agent instructions](docs/README.md#project-agent-instructions)
+from a local standards checkout. This is opt-in and separate from tool installation.
+
 ## Development tools
 
 Install Graphify for cross-module navigation or ast-grep for structural
