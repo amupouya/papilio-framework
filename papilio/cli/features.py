@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from contextlib import suppress
 from importlib.resources import files
 from keyword import iskeyword
 from pathlib import Path
@@ -62,15 +63,37 @@ def feature_files(
     return output
 
 
-def write_new_files(changes: Mapping[Path, str]) -> None:
+def _make_parents(directory: Path, created: list[Path]) -> None:
+    missing: list[Path] = []
+    while not directory.exists():
+        missing.append(directory)
+        directory = directory.parent
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError(f"Expected a regular directory: {directory}")
+    for parent in reversed(missing):
+        parent.mkdir()
+        created.append(parent)
+
+
+def write_new_files(changes: Mapping[Path, str], *, new_root: Path | None = None) -> None:
+    """Create files exclusively and roll back only paths this invocation created."""
     created: list[Path] = []
+    directories: list[Path] = []
     try:
+        if new_root is not None:
+            _make_parents(new_root.parent, directories)
+            new_root.mkdir()
+            directories.append(new_root)
         for path, text in changes.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("x", encoding="utf-8") as file:
+            _make_parents(path.parent, directories)
+            with path.open("x", encoding="utf-8", newline="") as file:
                 created.append(path)
                 file.write(text)
-    except OSError:
+    except BaseException:
         for path in reversed(created):
             path.unlink(missing_ok=True)
+        for directory in reversed(directories):
+            # Leave directories containing another writer's files alone.
+            with suppress(OSError):
+                directory.rmdir()
         raise

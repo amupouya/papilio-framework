@@ -70,3 +70,24 @@ def test_new_places_feature_files_in_selected_architecture(
     assert (apps / provider).is_file()
     assert (apps / "views" / "health.py").exists() == (layout == "mvc")
     assert f"api: {section}" in (target / "config.yml").read_text()
+
+
+def test_new_rolls_back_its_own_files_after_a_late_collision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "nested" / "orders"
+    original = Path.mkdir
+
+    def add_competing_file(
+        self: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
+    ) -> None:
+        original(self, mode, parents, exist_ok)
+        if self == target:
+            (target / "config.yml").write_bytes(b"written by another process")
+
+    monkeypatch.setattr(Path, "mkdir", add_competing_file)
+    result = CliRunner().invoke(main, ["new", "orders", "--path", str(target)])
+
+    assert result.exit_code == 1
+    assert list(target.iterdir()) == [target / "config.yml"]
+    assert (target / "config.yml").read_bytes() == b"written by another process"

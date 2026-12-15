@@ -3,7 +3,6 @@ from importlib.resources.abc import Traversable
 from keyword import iskeyword
 from pathlib import Path
 from re import fullmatch
-from shutil import copyfile
 from string import Template
 from sys import stdlib_module_names
 
@@ -29,6 +28,8 @@ def create_project(name: str, path: Path | None = None, layout: Layout = Layout.
     slug, package = project_names(name)
     target = Path(slug) if path is None else path
     target = target.absolute()
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"Project path already exists: {target}")
     sources = files("papilio").joinpath("_templates")
     service = layout.feature_paths("health")["services/read.py"]
     service = service.removesuffix(".py").replace("/", ".")
@@ -40,26 +41,28 @@ def create_project(name: str, path: Path | None = None, layout: Layout = Layout.
         "api_section": layout.api_section,
         "cli_owner": layout.cli_owner,
     }
-    target.mkdir(parents=True, exist_ok=False)
     template_dir = sources.joinpath("modular")
-    _render(template_dir, target, values)
+    changes = _render(template_dir, target, values)
     apps = target / "src" / package / "apps"
     health = feature_files(apps, package, layout, "health", "health")
-    write_new_files(health)
-    copyfile(target / "config.example.yml", target / "config.yml")
+    changes.update(health)
+    changes[target / "config.yml"] = changes[target / "config.example.yml"]
+    write_new_files(changes, new_root=target)
     return target
 
 
-def _render(source: Traversable, target: Path, values: dict[str, str]) -> None:
+def _render(source: Traversable, target: Path, values: dict[str, str]) -> dict[Path, str]:
+    output: dict[Path, str] = {}
     for resource in source.iterdir():
         name = resource.name.removesuffix(".tmpl")
         if resource.is_dir():
             destination = target / name if name != "project" else target / "src" / values["package"]
-            destination.mkdir(parents=True)
-            _render(resource, destination, values)
+            children = _render(resource, destination, values)
+            output.update(children)
             continue
         destination = target / (".gitignore" if name == "gitignore" else name)
         source_text = resource.read_text(encoding="utf-8")
         template = Template(source_text)
         rendered = template.substitute(values)
-        destination.write_text(rendered, encoding="utf-8")
+        output[destination] = rendered
+    return output
