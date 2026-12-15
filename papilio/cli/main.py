@@ -10,14 +10,14 @@ from ruamel.yaml.error import YAMLError
 from tomlkit.exceptions import ParseError
 
 from ._display import installation
-from .agents import new_agents
+from .agents import agent_actions, agent_files, new_agents
 from .apps import plan_app
 from .catalog import capabilities, select
 from .changes import apply_changes
 from .features import write_new_files
 from .layouts import Layout
 from .new import create_project
-from .project import doctor, plan_add
+from .project import doctor, plan_add, read_starter
 from .quality import CheckTool, check_commands, check_paths, project_python, run_checks
 from .reset import plan_reset, reset_platform
 from .tools import DevelopmentTool, install_tools, plan_tool_groups, run_tool
@@ -81,14 +81,20 @@ def list_capabilities(group: Annotated[str | None, typer.Argument()] = None) -> 
 
 @app.command()
 def add(
-    group: Annotated[str, typer.Argument(help="App, tool, or a group from papilio list.")],
+    group: Annotated[str, typer.Argument(help="App, agents, tool, or a group from papilio list.")],
     options: Annotated[list[str] | None, typer.Argument()] = None,
     broker: Annotated[str | None, typer.Option(help="Task broker.")] = None,
     path: Annotated[Path, typer.Option(help="Project directory.")] = Path("."),
     dry_run: Annotated[bool, typer.Option(help="Preview without editing files.")] = False,
 ) -> None:
-    """Add an app, dependency, integration or development tool."""
+    """Add an app, agent instructions, dependency, integration or development tool."""
     root = path.absolute()
+    if group == "agents":
+        if broker is not None or not options:
+            error = ValueError("Usage: papilio add agents AGENT [AGENT ...]")
+            _failed(error)
+        _add_agents(root, options, dry_run=dry_run)
+        return
     if group == "tool":
         if broker is not None or not options:
             error = ValueError("Usage: papilio add tool graphify|ast-grep")
@@ -106,9 +112,15 @@ def add(
             _failed(usage_error)
         _add_app(root, options[0], dry_run=dry_run)
         return
+    _add_capabilities(root, group, options or [], broker, dry_run=dry_run)
+
+
+def _add_capabilities(
+    root: Path, group: str, options: list[str], broker: str | None, *, dry_run: bool
+) -> None:
     terminal = Terminal()
     try:
-        choices = select(group, options or [], broker)
+        choices = select(group, options, broker)
         changes = plan_add(root, choices)
         if not dry_run and changes:
             with installation(terminal, "Applying project capabilities", 1) as advance:
@@ -130,6 +142,36 @@ def add(
         terminal.message("Dependency selections are recorded in pyproject.toml.")
     if changes and not dry_run:
         terminal.message("Install updated dependencies with: python -m pip install -e .")
+
+
+def _add_agents(root: Path, agents: list[str], *, dry_run: bool) -> None:
+    try:
+        starter = read_starter(root)
+        files = agent_files(root, starter.layout, agents)
+        actions = agent_actions(root, files, agents)
+        conflicts = [path for path, action in actions.items() if action == "Conflict"]
+        if not dry_run and not conflicts:
+            changes = {path: files[path] for path, action in actions.items() if action == "Create"}
+            write_new_files(changes)
+    except (ValueError, OSError, ParseError) as exc:
+        _failed(exc)
+
+    terminal = Terminal()
+    for path, action in actions.items():
+        relative = path.relative_to(root).as_posix()
+        if action == "Create" and not dry_run and not conflicts:
+            action = "Created"
+        terminal.out.print(f"{action}  {relative}", markup=False, highlight=False, soft_wrap=True)
+    if conflicts:
+        if root / "AGENTS.override.md" in conflicts:
+            terminal.message(
+                "Codex reads AGENTS.override.md first. Merge its rules and move it aside.",
+                tone="error",
+            )
+        terminal.message(
+            "No files written. Review conflicting paths and merge changes manually.", tone="error"
+        )
+        raise typer.Exit(1)
 
 
 def _add_app(root: Path, name: str, *, dry_run: bool) -> None:

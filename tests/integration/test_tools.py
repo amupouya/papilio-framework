@@ -13,13 +13,9 @@ from papilio.cli.new import create_project
 from papilio.cli.tools import DevelopmentTool
 
 
-def test_agent_installation_is_unavailable(tmp_path: Path) -> None:
+def test_tool_installation_rejects_agent_flags(tmp_path: Path) -> None:
     root = create_project("shop", tmp_path / "shop")
     cli = CliRunner()
-
-    agents = cli.invoke(main, ["add", "agents", "codex", "--path", str(root)])
-    assert agents.exit_code == 1, agents.output
-    assert "Unknown capability group 'agents'" in agents.stderr
 
     skill = cli.invoke(main, ["add", "tool", "ast-grep", "--path", str(root), "--agent", "codex"])
     assert skill.exit_code == 2, skill.output

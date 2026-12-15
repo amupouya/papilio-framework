@@ -190,3 +190,143 @@ def test_exact_utf8_budget_includes_separators(tmp_path: Path, profile: Path) ->
     layout.write_bytes(b"a" * (remaining - 1))
     new(target, "--agent", "generic")
     assert (target / "AGENTS.md").stat().st_size == 4095
+
+
+def test_existing_project_preview_apply_repeat_and_extend(
+    tmp_path: Path, profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "custom"
+    new(root, "--layout", "mvc")
+    before = snapshot(root)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("PAPILIO_AGENTS", "gemini")
+    missing = CLI.invoke(main, ["add", "agents"])
+    assert missing.exit_code == 1
+    assert "Usage" in missing.stderr
+
+    command = ["add", "agents", "claude", "claude"]
+    preview = CLI.invoke(main, [*command, "--dry-run"])
+    assert preview.exit_code == 0
+    assert preview.stdout.count("Create  ") == 4
+    for name in TOPICS:
+        assert (GUIDES / name).as_posix() in preview.stdout
+    assert snapshot(root) == before
+
+    applied = CLI.invoke(main, command)
+    assert applied.exit_code == 0, applied.output
+    assert_files(root, profile, {"CLAUDE.md"}, "mvc")
+    installed = snapshot(root)
+    entry = root / "CLAUDE.md"
+    stamp = entry.stat().st_mtime_ns
+    repeated = CLI.invoke(main, command)
+    assert repeated.exit_code == 0
+    assert repeated.stdout.count("Skip (identical)") == 4
+    assert snapshot(root) == installed
+    extended = CLI.invoke(main, [*command, "codex", "cursor", "windsurf"])
+    assert extended.exit_code == 0
+    assert extended.stdout.count("Created  AGENTS.md") == 1
+    assert entry.stat().st_mtime_ns == stamp
+    assert_files(root, profile, {"CLAUDE.md", "AGENTS.md"}, "mvc")
+
+
+def test_conflicts_list_all_actions_without_writes(tmp_path: Path, profile: Path) -> None:
+    root = tmp_path / "orders"
+    new(root, "--agent", "claude")
+    (root / "CLAUDE.md").write_bytes(b"custom instructions")
+    (root / GUIDES / "data.md").write_bytes(b"local policy")
+    before = snapshot(root)
+    command = ["add", "agents", "codex", "claude", "--path", str(root)]
+    for args in ([*command, "--dry-run"], command):
+        result = CLI.invoke(main, args)
+        assert result.exit_code == 1
+        assert "Create  AGENTS.md" in result.stdout
+        assert "Conflict  CLAUDE.md" in result.stdout
+        assert "Conflict  docs/engineering/papilio/guides/data.md" in result.stdout
+        assert result.stdout.count("Skip (identical)") == 2
+        assert "merge" in result.stderr
+        assert snapshot(root) == before
+
+
+def test_codex_override_remains_intact(tmp_path: Path, profile: Path) -> None:
+    root = tmp_path / "orders"
+    new(root)
+    (root / "AGENTS.override.md").write_bytes(b"personal instructions")
+    before = snapshot(root)
+    result = CLI.invoke(main, ["add", "agents", "codex", "claude", "--path", str(root)])
+    assert result.exit_code == 1
+    assert "AGENTS.override.md" in result.stderr
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("collision", ["docs", ".github", "AGENTS.md", "docs/engineering"])
+def test_symlink_collision_stays_inside_project(
+    tmp_path: Path, profile: Path, collision: str
+) -> None:
+    root = tmp_path / "orders"
+    new(root)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    path = root / collision
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(outside, target_is_directory=True)
+    before = snapshot(root)
+    result = CLI.invoke(main, ["add", "agents", "copilot", "codex", "--path", str(root)])
+    assert result.exit_code == 1
+    assert "Conflict" in result.stdout
+    assert path.is_symlink() and snapshot(root) == before
+    assert not list(outside.iterdir())
+
+
+def test_non_directory_and_directory_collisions(tmp_path: Path, profile: Path) -> None:
+    root = tmp_path / "orders"
+    new(root)
+    (root / "docs").write_bytes(b"existing file")
+    (root / "CLAUDE.md").mkdir()
+    before = snapshot(root)
+    result = CLI.invoke(main, ["add", "agents", "codex", "claude", "--path", str(root)])
+    assert result.exit_code == 1
+    assert result.stdout.count("Conflict") == 4
+    assert snapshot(root) == before
+
+
+def test_existing_invalid_layout_does_not_guess_from_folders(tmp_path: Path, profile: Path) -> None:
+    root = tmp_path / "orders"
+    new(root)
+    manifest = root / "pyproject.toml"
+    manifest.write_bytes(manifest.read_bytes().replace(b"modular", b"other"))
+    before = snapshot(root)
+    result = CLI.invoke(main, ["add", "agents", "cursor", "--path", str(root)])
+    assert result.exit_code == 1
+    assert "tool.papilio.layout" in result.stderr
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_failure_during_guide_creation_removes_only_new_paths(
+    tmp_path: Path, profile: Path, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    root = tmp_path / "nested" / "orders"
+    if existing:
+        new(root)
+        (root / "docs").mkdir()
+        (root / "docs/notes.md").write_bytes(b"keep")
+        command = ["add", "agents", "copilot", "claude"]
+    else:
+        command = ["new", "orders", "--agent", "copilot", "--agent", "claude"]
+    before = snapshot(tmp_path)
+    original = Path.mkdir
+
+    def fail_guides(
+        self: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
+    ) -> None:
+        if self == root / GUIDES:
+            assert (root / "CLAUDE.md").is_file()
+            assert (root / ENTRIES["copilot"]).is_file()
+            raise OSError("injected failure")
+        original(self, mode, parents, exist_ok)
+
+    monkeypatch.setattr(Path, "mkdir", fail_guides)
+    result = CLI.invoke(main, [*command, "--path", str(root)])
+    assert result.exit_code == 1
+    assert "injected failure" in result.stderr
+    assert snapshot(tmp_path) == before

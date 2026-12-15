@@ -77,3 +77,28 @@ def agent_files(root: Path, layout: Layout, agents: Sequence[str]) -> dict[Path,
     for topic in _GUIDES:
         files[root / _GUIDE_DIR / topic] = _profile_file(profile, f"guides/{topic}")
     return files
+
+
+def _action(root: Path, path: Path, text: str) -> str:
+    directory = root
+    for part in path.relative_to(root).parts[:-1]:
+        directory /= part
+        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+            return "Conflict"
+    if path.is_symlink():
+        return "Conflict"
+    if not path.exists():
+        return "Create"
+    if path.is_file() and path.read_bytes() == text.encode("utf-8"):
+        return "Skip (identical)"
+    return "Conflict"
+
+
+def agent_actions(root: Path, files: dict[Path, str], agents: Sequence[str]) -> dict[Path, str]:
+    if root.is_symlink():
+        raise ValueError(f"Expected a regular project directory: {root}")
+    actions = {path: _action(root, path, text) for path, text in files.items()}
+    override = root / "AGENTS.override.md"
+    if "codex" in agents and (override.exists() or override.is_symlink()):
+        actions[override] = "Conflict"
+    return actions
