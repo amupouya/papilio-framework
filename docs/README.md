@@ -149,10 +149,16 @@ isolated service.
 
 ## Project agent instructions
 
-Available in the development checkout. Install this revision with
-`python -m pip install .` from the framework root. Run the following in a
-workspace for new projects. Point the first variable at an absolute local
-standards checkout containing the Papilio profile.
+Upgrade the CLI in its existing environment with
+`python -m pip install --upgrade papilio-framework`. Check the active version
+with `papilio --version`. Upgrading leaves existing project files untouched.
+
+Starting with 0.2.0, agent instructions come from a local standards directory
+containing `profiles/papilio/`. Set its absolute path before opting in.
+If you used `papilio add tool graphify --agent codex` on 0.1.x, run
+`papilio add tool graphify` for the tool and follow the
+[existing project steps](#existing-projects-and-updates) for instructions.
+Previously installed skills stay in place.
 
 ```bash
 export PAPILIO_STANDARDS_DIR="$HOME/src/standards"
@@ -235,7 +241,7 @@ The recipe adds an application-scoped backend and binds it for web requests
 and CLI commands. Memory caching works without installing Redis. The recipe
 preserves existing settings and leaves your application code intact.
 
-For a starter that predates cache support, compare `platform/config.py`,
+Before adding cache to a 0.1.x starter for the first time, compare `platform/config.py`,
 `platform/discovery.py`, `platform/web.py` and `cli/scope.py` with a fresh
 project of the same layout. Merge any missing cache hooks before running
 `papilio add cache`. Preview platform changes with `papilio reset platform`.
