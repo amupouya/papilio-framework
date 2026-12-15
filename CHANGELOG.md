@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Remove `papilio add agents`, the bundled agent guides and skills, and the
+  `--agent` option for tool installation. Install Graphify and ast-grep with
+  `papilio add tool graphify ast-grep`.
+
 ## 0.1.2
 
 - Add a `papilio add cache` recipe that configures Memory, Redis or layered caching.

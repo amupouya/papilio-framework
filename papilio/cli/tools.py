@@ -13,18 +13,18 @@ from packaging.utils import canonicalize_name
 from tomlkit.items import Array, Table
 
 
-class AgentTool(StrEnum):
+class DevelopmentTool(StrEnum):
     GRAPHIFY = "graphify"
     AST_GREP = "ast-grep"
 
 
 _REQUIREMENTS = {
-    AgentTool.GRAPHIFY: "graphifyy>=0.9.118,<0.10",
-    AgentTool.AST_GREP: "ast-grep-cli>=0.51.3,<0.52",
+    DevelopmentTool.GRAPHIFY: "graphifyy>=0.9.118,<0.10",
+    DevelopmentTool.AST_GREP: "ast-grep-cli>=0.51.3,<0.52",
 }
 
 
-def plan_tool_groups(manifest: str, tools: Sequence[AgentTool]) -> str:
+def plan_tool_groups(manifest: str, tools: Sequence[DevelopmentTool]) -> str:
     document = tomlkit.parse(manifest)
     if "dependency-groups" not in document:
         document["dependency-groups"] = tomlkit.table()
@@ -53,12 +53,12 @@ def _bin(root: Path) -> Path:
     return root / ".papilio" / "tools" / ("Scripts" if name == "nt" else "bin")
 
 
-def _executable(root: Path, tool: AgentTool) -> Path:
+def _executable(root: Path, tool: DevelopmentTool) -> Path:
     return _bin(root) / (f"{tool}.exe" if name == "nt" else tool.value)
 
 
-def install_agent_tools(
-    root: Path, tools: Sequence[AgentTool], manifest: str, advance: Callable[[str], None]
+def install_tools(
+    root: Path, tools: Sequence[DevelopmentTool], manifest: str, advance: Callable[[str], None]
 ) -> str:
     bin_dir = _bin(root)
     python = bin_dir / ("python.exe" if name == "nt" else "python")
@@ -71,9 +71,8 @@ def install_agent_tools(
         [*pip, "pip>=25.1"], cwd=root, check=True, capture_output=True, text=True, errors="replace"
     )
     advance("Installing tool packages")
-    # Install against the candidate manifest. A failed install leaves the
-    # project's declared dependencies and agent files available for retry.
-    with TemporaryDirectory(prefix="papilio-agent-") as directory:
+    # Install against the candidate manifest to keep declared dependencies intact on failure.
+    with TemporaryDirectory(prefix="papilio-tools-") as directory:
         candidate = Path(directory) / "pyproject.toml"
         candidate.write_text(manifest, encoding="utf-8")
         groups = [arg for tool in tools for arg in ("--group", f"{candidate}:{tool}")]
@@ -90,10 +89,10 @@ def install_agent_tools(
     )
 
 
-def run_agent_tool(root: Path, tool: AgentTool, args: Sequence[str]) -> int:
+def run_tool(root: Path, tool: DevelopmentTool, args: Sequence[str]) -> int:
     executable = _executable(root, tool)
     if not executable.is_file():
         raise ValueError(f"{tool} is missing. Run papilio add tool {tool}.")
-    env = {**environ, "GRAPHIFY_NO_AUTO_REFRESH": "1"} if tool is AgentTool.GRAPHIFY else None
+    env = {**environ, "GRAPHIFY_NO_AUTO_REFRESH": "1"} if tool is DevelopmentTool.GRAPHIFY else None
     code = run([str(executable), *args], cwd=root, env=env, check=False).returncode
     return code if code >= 0 else 128 - code

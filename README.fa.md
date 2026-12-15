@@ -77,27 +77,19 @@ recipe ردیس علاوه بر وابستگی، تنظیمات و اتصال Di
 | رابط ترمینال | [papilio-cli](https://github.com/amupouya/papilio-cli) | نمایش مشترک Rich برای فرمان‌های هر پروژه. |
 | انتشار | [papilio-relay](https://github.com/amupouya/papilio-relay) | اعلان انتشار و pull request از GitHub Actions. |
 
-## با Agent کد بزن
-
-قواعد پروژه، نقشهٔ جای فایل‌ها و Skillهای اکوسیستم را برای Codex،
-Claude Code، GitHub Copilot، Cursor، Gemini CLI یا Windsurf بساز.
-
-```bash
-papilio add agents codex claude
-```
+## ابزارهای توسعه
 
 برای دنبال کردن ارتباط ماژول‌ها Graphify و برای جست‌وجوی ساختاری ast-grep
-را نصب کن. با `--agent` می‌توانی Skill ابزار را هم برای Agent دلخواه اضافه کنی.
+را نصب کن.
 
 ```bash
-papilio add tool graphify --agent codex --agent claude
-papilio add tool ast-grep --agent codex
+papilio add tool graphify ast-grep
 papilio tool graphify --help
 ```
 
 ابزارها در محیط محلی پروژه نصب می‌شوند. Graphify می‌تواند فقط کد یک اپ
 یا یک لایه را ایندکس کند.
-[راهنمای Agent](docs/README.md#add-agent-instructions-and-skills) · [دستورات بومی ابزارها](docs/README.md#install-optional-development-tools)
+[دستورات بومی ابزارها](docs/README.md#install-optional-development-tools)
 
 ## نگهداری پروژه
 

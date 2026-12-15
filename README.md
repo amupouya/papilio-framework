@@ -77,27 +77,19 @@ API. [Add packages and integrations](docs/README.md#select-a-layout-and-add-capa
 | Command-line UI | [papilio-cli](https://github.com/amupouya/papilio-cli) | Shared Rich presentation for project-owned commands. |
 | Release operations | [papilio-relay](https://github.com/amupouya/papilio-relay) | GitHub Actions notifications for releases and pull requests. |
 
-## Work with a coding agent
-
-Generate project rules, a file placement map, and ecosystem Skills for
-Codex, Claude Code, GitHub Copilot, Cursor, Gemini CLI or Windsurf.
-
-```bash
-papilio add agents codex claude
-```
+## Development tools
 
 Install Graphify for cross-module navigation or ast-grep for structural
-search. Use `--agent` to also give a selected agent the tool's Skill.
+search.
 
 ```bash
-papilio add tool graphify --agent codex --agent claude
-papilio add tool ast-grep --agent codex
+papilio add tool graphify ast-grep
 papilio tool graphify --help
 ```
 
 The tools install in a local project environment. Graphify can index
 a specific app or layer with a code-only scan.
-[Agent setup](docs/README.md#add-agent-instructions-and-skills) · [Native tool commands](docs/README.md#install-optional-development-tools)
+[Native tool commands](docs/README.md#install-optional-development-tools)
 
 ## Maintain a project
 

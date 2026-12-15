@@ -10,8 +10,6 @@ from ruamel.yaml.error import YAMLError
 from tomlkit.exceptions import ParseError
 
 from ._display import installation
-from .agent_tools import AgentTool, install_agent_tools, plan_tool_groups, run_agent_tool
-from .agents import plan_agents, plan_tool_skills
 from .apps import plan_app
 from .catalog import capabilities, select
 from .features import write_new_files
@@ -20,6 +18,7 @@ from .new import create_project
 from .project import doctor, plan_add
 from .quality import CheckTool, check_commands, check_paths, project_python, run_checks
 from .reset import plan_reset, reset_platform
+from .tools import DevelopmentTool, install_tools, plan_tool_groups, run_tool
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -71,38 +70,27 @@ def list_capabilities(group: Annotated[str | None, typer.Argument()] = None) -> 
 
 @app.command()
 def add(
-    group: Annotated[str, typer.Argument(help="App, agents, tool, or a group from papilio list.")],
+    group: Annotated[str, typer.Argument(help="App, tool, or a group from papilio list.")],
     options: Annotated[list[str] | None, typer.Argument()] = None,
     broker: Annotated[str | None, typer.Option(help="Task broker.")] = None,
     path: Annotated[Path, typer.Option(help="Project directory.")] = Path("."),
     dry_run: Annotated[bool, typer.Option(help="Preview without editing files.")] = False,
-    agents: Annotated[
-        list[str] | None,
-        typer.Option("--agent", help="Add a tool skill for this agent. Repeatable."),
-    ] = None,
 ) -> None:
     """Add an app, dependency, integration or development tool."""
     root = path.absolute()
-    if agents and group != "tool":
-        _failed(ValueError("--agent applies to papilio add tool."))
     if group == "tool":
         if broker is not None or not options:
-            _failed(ValueError("Usage: papilio add tool graphify|ast-grep [--agent PROFILE]"))
+            _failed(ValueError("Usage: papilio add tool graphify|ast-grep"))
         try:
-            tools = list(dict.fromkeys(AgentTool(option) for option in options))
+            tools = list(dict.fromkeys(DevelopmentTool(option) for option in options))
         except ValueError as exc:
             _failed(exc)
-        _add_tools(root, tools, agents or [], dry_run=dry_run)
+        _add_tools(root, tools, dry_run=dry_run)
         return
     if group == "app":
         if broker is not None or not options or len(options) != 1:
             _failed(ValueError("Usage: papilio add app NAME"))
         _add_app(root, options[0], dry_run=dry_run)
-        return
-    if group == "agents":
-        if broker is not None:
-            _failed(ValueError("--broker applies to task integrations."))
-        _add_agents(root, options or [], dry_run=dry_run)
         return
     terminal = Terminal()
     try:
@@ -144,42 +132,21 @@ def _add_app(root: Path, name: str, *, dry_run: bool) -> None:
     terminal.out.print(table(("Action", "File"), rows, title=f"App · {name}"))
 
 
-def _add_agents(root: Path, options: list[str], *, dry_run: bool) -> None:
-    terminal = Terminal()
-    try:
-        changes, present = plan_agents(root, options)
-        if not dry_run and changes:
-            with installation(terminal, "Installing agent guides and skills", 1) as advance:
-                write_new_files(changes)
-                advance("Agent guides and skills are ready")
-    except (ValueError, OSError, ParseError) as exc:
-        _failed(exc)
-    action = "Preview" if dry_run else "Created"
-    rows = [(action, str(path.relative_to(root))) for path in changes]
-    rows.extend(("Kept", str(path.relative_to(root))) for path in present)
-    terminal.out.print(table(("Action", "File"), rows, title="Agent guides and skills"))
-
-
-def _add_tools(root: Path, tools: list[AgentTool], agents: list[str], *, dry_run: bool) -> None:
+def _add_tools(root: Path, tools: list[DevelopmentTool], *, dry_run: bool) -> None:
     terminal = Terminal()
     manifest = root / "pyproject.toml"
     try:
-        changes, updates, present = plan_tool_skills(root, tools, agents)
         original = manifest.read_text(encoding="utf-8")
         updated = plan_tool_groups(original, tools)
         if not dry_run:
             label = f"Preparing tools: {', '.join(tools)}"
             with installation(terminal, label, 3) as advance:
-                diagnostics = install_agent_tools(root, tools, updated, advance)
-                advance("Saving tool settings and skills")
+                diagnostics = install_tools(root, tools, updated, advance)
+                advance("Saving tool settings")
                 if manifest.read_text(encoding="utf-8") != original:
                     raise ValueError(
                         "pyproject.toml changed during tool installation. Run the command again."
                     )
-                changes, updates, present = plan_tool_skills(root, tools, agents)
-                write_new_files(changes)
-                for path, content in updates.items():
-                    path.write_text(content, encoding="utf-8")
                 if updated != original:
                     manifest.write_text(updated, encoding="utf-8")
                 advance("Development tools are ready")
@@ -195,17 +162,10 @@ def _add_tools(root: Path, tools: list[AgentTool], agents: list[str], *, dry_run
         raise typer.Exit(1) from exc
     except (ValueError, OSError, ParseError) as exc:
         _failed(exc)
-    action = "Preview" if dry_run else "Created"
-    rows = [(action, str(file.relative_to(root))) for file in changes]
-    rows.extend(
-        ("Preview" if dry_run else "Updated", str(path.relative_to(root))) for path in updates
-    )
     if updated != original:
-        rows.append(("Preview" if dry_run else "Updated", manifest.name))
-    rows.extend(("Kept", str(file.relative_to(root))) for file in present)
-    title = "Tool installation preview" if dry_run else "Installed development tools"
-    if rows:
-        terminal.out.print(table(("Action", "File"), rows, title=title))
+        action = "Preview" if dry_run else "Updated"
+        title = "Tool installation preview" if dry_run else "Installed development tools"
+        terminal.out.print(table(("Action", "File"), [(action, manifest.name)], title=title))
     for tool in tools:
         if dry_run:
             terminal.message(f"Will install {tool} in .papilio/tools/")
@@ -221,10 +181,10 @@ def _add_tools(root: Path, tools: list[AgentTool], agents: list[str], *, dry_run
         "ignore_unknown_options": True,
     },
 )
-def tool_command(ctx: typer.Context, tool: AgentTool) -> None:
-    """Run an installed agent tool with its native arguments."""
+def tool_command(ctx: typer.Context, tool: DevelopmentTool) -> None:
+    """Run an installed development tool with its native arguments."""
     try:
-        status = run_agent_tool(Path.cwd(), tool, ctx.args)
+        status = run_tool(Path.cwd(), tool, ctx.args)
     except (ValueError, OSError) as exc:
         _failed(exc)
     if status:

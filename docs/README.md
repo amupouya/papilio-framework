@@ -248,52 +248,17 @@ first write. The backup manifest records replaced paths and files restored
 from absence. App code, project YAML and custom integration modules keep
 their existing ownership.
 
-## Add agent instructions and skills
-
-```bash
-papilio add agents codex claude --dry-run
-papilio add agents codex claude
-papilio add agents all
-```
-
-Papilio adds a project entrypoint in `AGENTS.md`, the shared web standards,
-and scenario guides under `guides/`. Existing files stay under your
-ownership. The generated index covers every published Papilio package,
-and the performance guide explains what to compare before selecting a tool.
-
-| Profile | Instruction path | Skill directory |
-| --- | --- | --- |
-| Codex | `AGENTS.md` | `.agents/skills` |
-| Claude Code | `CLAUDE.md` | `.claude/skills` |
-| GitHub Copilot | `.github/copilot-instructions.md` | `.github/skills` |
-| Cursor | `.cursor/rules/papilio.mdc` | `.cursor/skills` |
-| Gemini CLI | `GEMINI.md` | `.gemini/skills` |
-| Windsurf | `.windsurf/rules/papilio.md` | `.windsurf/skills` |
-| Generic | `AGENTS.md` | `.agents/skills` |
-
-The nine skills route tasks for HTTP, databases, security, text search,
-vector retrieval, graphs, caching, background work, and data tools to their
-respective guides. The generated placement map gives file locations for
-Modular, Layered and MVC projects. The same application standards sit behind
-each adapter.
-See the [Agent Skills specification](https://agentskills.io/specification)
-for discovery through `SKILL.md` frontmatter.
-
 ## Install optional development tools
 
-Install a tool from the project root. Add `--agent` for each profile that
-should also get its Skill.
+Install individual tools or a list of tools from the project root.
 
 ```bash
-papilio add tool graphify --agent codex --agent claude --dry-run
-papilio add tool graphify --agent codex --agent claude
-papilio add tool ast-grep
+papilio add tool graphify ast-grep --dry-run
+papilio add tool graphify ast-grep
 ```
 
-Papilio installs the CLI in `.papilio/tools/` and records its
-development dependency group in `pyproject.toml`. Without `--agent` it
-installs only the tool. Use `--agent all` for every supported profile.
-The same native commands work in your shell and in shell-enabled agents.
+Papilio installs the CLIs in `.papilio/tools/` and records their
+development dependency groups in `pyproject.toml`.
 
 ### Graphify
 
@@ -314,9 +279,7 @@ papilio tool graphify path create_app providers \
 Replace `src` with the path to one app, layer or the platform and give the
 graph a separate output directory under `.papilio/graphs/`. Pass that
 graph's path to `query`, `path`, `explain`, or `affected`. The launcher
-passes native arguments through and disables Graphify's automatic refresh
-of user-scope skills. Verify the source locations before editing. The
-query budget limits the excerpt sent to the agent.
+passes native arguments through. The query budget limits the output.
 
 [Graphify documentation](https://github.com/Graphify-Labs/graphify)
 
@@ -326,7 +289,7 @@ Use `outline` to see declarations inside a file. Use `run` to locate a
 syntax pattern, or `scan` if the project has ast-grep rules.
 
 ```bash
-papilio add tool ast-grep --agent codex
+papilio add tool ast-grep
 papilio tool ast-grep --help
 papilio tool ast-grep outline src/orders/platform/web.py
 papilio tool ast-grep run --lang python --pattern 'await $EXPR' src/orders/apps

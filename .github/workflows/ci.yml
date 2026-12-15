@@ -88,12 +88,10 @@ jobs:
         working-directory: ${{ runner.temp }}/smoke-modular
         run: |
           cli="$RUNNER_TEMP/framework/bin/papilio"
-          "$cli" add agents codex claude
-          "$cli" add tool graphify ast-grep --agent codex --dry-run
+          "$cli" add tool graphify ast-grep --dry-run
           test ! -d .papilio/tools
-          "$cli" add tool graphify ast-grep --agent codex
-          test -f .agents/skills/papilio-graphify/SKILL.md
-          test ! -e .claude/skills/papilio-graphify/SKILL.md
+          "$cli" add tool graphify ast-grep
+          test ! -e .agents
           "$cli" tool graphify extract src --code-only --out .papilio/graphs/project
           "$cli" tool graphify explain create_app --graph .papilio/graphs/project/graphify-out/graph.json
           "$cli" tool ast-grep outline src/smoke_modular/platform/web.py
@@ -185,7 +183,7 @@ jobs:
           python -m pip check
           test "$(papilio --version)" = "$version"
           papilio new public-smoke
-          papilio add agents codex --path public-smoke
+          papilio add app billing --path public-smoke
 
   github-release:
     name: Create GitHub release
