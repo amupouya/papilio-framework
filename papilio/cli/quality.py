@@ -29,7 +29,8 @@ def _layer_names(layers: Sequence[str]) -> tuple[str, ...]:
     for layer in layers:
         if not layer.isidentifier() or layer.startswith("_"):
             raise ValueError(f"Invalid layer name: {layer!r}.")
-    return tuple(dict.fromkeys(layers))
+    unique = dict.fromkeys(layers)
+    return tuple(unique)
 
 
 def check_paths(root: Path, apps: Sequence[str], layers: Sequence[str]) -> list[Path]:
@@ -37,7 +38,8 @@ def check_paths(root: Path, apps: Sequence[str], layers: Sequence[str]) -> list[
         return []
     starter = read_starter(root)
     package = root / "src" / starter.package / "apps"
-    modules = tuple(dict.fromkeys(app_names(app)[1] for app in apps))
+    unique = dict.fromkeys(app_names(app)[1] for app in apps)
+    modules = tuple(unique)
     sections = _layer_names(layers)
     targets: list[Path]
 
@@ -82,7 +84,8 @@ def check_paths(root: Path, apps: Sequence[str], layers: Sequence[str]) -> list[
                 if not matches:
                     raise ValueError(f"App {module!r} has no files in the selected layers.")
                 targets.extend(matches)
-    return list(dict.fromkeys(target.relative_to(root) for target in targets))
+    unique_targets = dict.fromkeys(target.relative_to(root) for target in targets)
+    return list(unique_targets)
 
 
 def _scoped_layers(parents: Sequence[Path], sections: Sequence[str]) -> list[Path]:

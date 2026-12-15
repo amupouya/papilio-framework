@@ -21,7 +21,8 @@ def plan_app(root: Path, name: str) -> dict[Path, str]:
     checks = root / "tests" / "integration"
     if checks.is_dir():
         source = files("papilio").joinpath("_templates", "feature", "tests", "test_app.py.tmpl")
-        template = Template(source.read_text(encoding="utf-8"))
+        source_text = source.read_text(encoding="utf-8")
+        template = Template(source_text)
         changes[checks / f"test_{module}_app.py"] = template.substitute(
             package=package, module=module, slug=slug
         )
@@ -30,10 +31,12 @@ def plan_app(root: Path, name: str) -> dict[Path, str]:
         _check_conflict(path, root)
         if not path.is_relative_to(apps):
             continue
-        _check_conflict(path.with_suffix(""), root)
+        sibling = path.with_suffix("")
+        _check_conflict(sibling, root)
         directory = path.parent
         while directory != apps:
-            _check_conflict(directory.with_suffix(".py"), root)
+            module_path = directory.with_suffix(".py")
+            _check_conflict(module_path, root)
             if (directory.exists() or directory.is_symlink()) and not directory.is_dir():
                 _check_conflict(directory, root)
             directory = directory.parent

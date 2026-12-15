@@ -41,7 +41,8 @@ def create_project(name: str, path: Path | None = None, layout: Layout = Layout.
         "cli_owner": layout.cli_owner,
     }
     target.mkdir(parents=True, exist_ok=False)
-    _render(sources.joinpath("modular"), target, values)
+    template_dir = sources.joinpath("modular")
+    _render(template_dir, target, values)
     apps = target / "src" / package / "apps"
     health = feature_files(apps, package, layout, "health", "health")
     write_new_files(health)
@@ -58,6 +59,7 @@ def _render(source: Traversable, target: Path, values: dict[str, str]) -> None:
             _render(resource, destination, values)
             continue
         destination = target / (".gitignore" if name == "gitignore" else name)
-        template = Template(resource.read_text(encoding="utf-8"))
+        source_text = resource.read_text(encoding="utf-8")
+        template = Template(source_text)
         rendered = template.substitute(values)
         destination.write_text(rendered, encoding="utf-8")

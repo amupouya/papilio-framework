@@ -56,7 +56,8 @@ def feature_files(
             if not init.exists():
                 output.setdefault(init, "")
             directory = directory.parent
-        template = Template(source.joinpath(f"{filename}.tmpl").read_text(encoding="utf-8"))
+        source_text = source.joinpath(f"{filename}.tmpl").read_text(encoding="utf-8")
+        template = Template(source_text)
         output[path] = template.substitute(values)
     return output
 

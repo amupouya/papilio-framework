@@ -12,9 +12,11 @@ from .project import read_starter
 
 def _templates(source: Traversable, prefix: Path) -> dict[Path, Traversable]:
     templates: dict[Path, Traversable] = {}
-    for item in sorted(source.iterdir(), key=lambda entry: entry.name):
+    entries = source.iterdir()
+    for item in sorted(entries, key=lambda entry: entry.name):
         if item.is_dir():
-            templates.update(_templates(item, prefix / item.name))
+            children = _templates(item, prefix / item.name)
+            templates.update(children)
         elif item.name.endswith(".tmpl"):
             templates[prefix / item.name.removesuffix(".tmpl")] = item
     return templates
@@ -24,7 +26,8 @@ def plan_reset(root: Path, selected: Sequence[Path]) -> dict[Path, str]:
     starter = read_starter(root)
     platform = root / "src" / starter.package / "platform"
     source = files("papilio").joinpath("_templates", "modular", "project", "platform")
-    templates = _templates(source, Path())
+    prefix = Path()
+    templates = _templates(source, prefix)
     unknown = [path for path in selected if path not in templates]
     if unknown:
         paths = ", ".join(str(path) for path in unknown)
@@ -56,7 +59,8 @@ def reset_platform(root: Path, changes: Mapping[Path, str]) -> Path:
     if backups.is_symlink() or backups.parent.is_symlink():
         raise ValueError("The backup directory must be a regular project path.")
     backups.mkdir(parents=True, exist_ok=True)
-    backup = Path(mkdtemp(prefix="platform-", dir=backups))
+    directory = mkdtemp(prefix="platform-", dir=backups)
+    backup = Path(directory)
 
     replaced: dict[Path, Path] = {}
     created: list[str] = []
@@ -68,7 +72,8 @@ def reset_platform(root: Path, changes: Mapping[Path, str]) -> Path:
             copy2(path, old)
             replaced[path] = old
         else:
-            created.append(relative.as_posix())
+            filename = relative.as_posix()
+            created.append(filename)
     metadata = {
         "replaced": [path.relative_to(root).as_posix() for path in replaced],
         "created": created,
