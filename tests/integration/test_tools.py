@@ -5,6 +5,7 @@ from subprocess import CalledProcessError
 from tomllib import loads
 
 from pytest import MonkeyPatch
+from rich.text import Text
 from typer.testing import CliRunner
 
 from papilio.cli import main
@@ -22,7 +23,8 @@ def test_agent_installation_is_unavailable(tmp_path: Path) -> None:
 
     skill = cli.invoke(main, ["add", "tool", "ast-grep", "--path", str(root), "--agent", "codex"])
     assert skill.exit_code == 2, skill.output
-    assert "No such option: --agent" in skill.stderr
+    diagnostic = Text.from_ansi(skill.stderr)
+    assert "No such option: --agent" in diagnostic.plain
     assert not (root / "AGENTS.md").exists()
     assert not (root / ".agents").exists()
     assert not (root / "guides").exists()
@@ -30,6 +32,8 @@ def test_agent_installation_is_unavailable(tmp_path: Path) -> None:
 
 
 def test_add_tools_installs_only_on_apply(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    # Redirected progress reports every step. A live display can coalesce updates.
+    monkeypatch.setenv("TERM", "dumb")
     root = create_project("shop", tmp_path / "shop")
     manifest = root / "pyproject.toml"
     original = manifest.read_text(encoding="utf-8")
