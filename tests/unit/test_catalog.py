@@ -28,3 +28,16 @@ def test_groups_are_individually_selectable() -> None:
 def test_select_rejects_nonexistent_options() -> None:
     with pytest.raises(ValueError, match="Unknown tasks option"):
         select("tasks", ["taskiq"], "unknown")
+
+
+@pytest.mark.parametrize(
+    ("group", "backend"),
+    [("cache", "redis"), ("cache", "layered"), ("cache", "memory"), ("ratelimit", "redis")],
+)
+def test_backend_listing_matches_generated_wiring(group: str, backend: str) -> None:
+    options = {entry.name: entry for entry in capabilities(group)}
+    assert options[backend].mode == "recipe"
+    choices = select(group, [backend])
+    assert all(entry.mode == "recipe" for entry in choices)
+    assert any(entry.integration == group for entry in choices)
+    assert any(entry.integration == "redis" for entry in choices) == (backend != "memory")

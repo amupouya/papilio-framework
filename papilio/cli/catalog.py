@@ -93,6 +93,7 @@ _PACKAGES = (
         "redis",
         "papilio-api[rate-limit-redis]>=0.1.4,<0.2",
         "Share HTTP quotas through the application Redis client.",
+        "recipe",
     ),
     Capability("api", "fastapi", "papilio-api[fastapi-dishka]>=0.1.4,<0.2", "FastAPI with Dishka."),
     Capability(
@@ -174,7 +175,7 @@ _PACKAGES = (
     *_extras(
         "cache",
         "papilio-cache",
-        ">=0.1.0,<0.2",
+        ">=0.1.1,<0.2",
         {
             "memory": "Cache values or memoize calls within one process.",
             "redis": "Share entries across workers with RedisCache.",
@@ -363,6 +364,8 @@ def _task_entry(name: str) -> Capability:
 
 
 def _wired(entry: Capability) -> Capability:
+    if entry.group == "cache" and entry.name in {"memory", "redis", "layered"}:
+        return replace(entry, mode="recipe")
     key = _WIRED.get((entry.group, entry.name))
     return replace(entry, mode="recipe", integration=key) if key else entry
 

@@ -93,7 +93,11 @@ def add(
     path: Annotated[Path, typer.Option(help="Project directory.")] = Path("."),
     dry_run: Annotated[bool, typer.Option(help="Preview without editing files.")] = False,
 ) -> None:
-    """Add an app, agent instructions, dependency, integration or development tool."""
+    """Add an app, agent instructions, dependency, integration or development tool.
+
+    See papilio list integration. Combine clients with papilio add integration
+    aiohttp grpc. Choose a worker with papilio add tasks taskiq --broker redis.
+    """
     root = path.absolute()
     if group == "agents":
         if broker is not None or not options:
