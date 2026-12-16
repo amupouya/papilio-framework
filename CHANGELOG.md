@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Bundle application instructions for `papilio new --agent` and
+  `papilio add agents`. Share local engineering, Python, web and Papilio
+  guides across selected clients. Include scoped rules for Claude Code.
+- Keep the 0.2.0 custom profile behavior when `PAPILIO_STANDARDS_DIR` is set.
+  Unset it to generate the bundled guides. Existing files stay untouched.
+
 ## 0.2.0
 
 Upgrade with `python -m pip install --upgrade papilio-framework`. Existing

@@ -160,37 +160,38 @@ isolated service.
 
 ## Project agent instructions
 
-Upgrade the CLI in its existing environment with
-`python -m pip install --upgrade papilio-framework`. Check the active version
-with `papilio --version`. Upgrading leaves existing project files untouched.
-
-Starting with 0.2.0, agent instructions come from a local standards directory
-containing `profiles/papilio/`. Set its absolute path before opting in.
-If you used `papilio add tool graphify --agent codex` on 0.1.x, run
-`papilio add tool graphify` for the tool and follow the
-[existing project steps](#existing-projects-and-updates) for instructions.
-Previously installed skills stay in place.
+The development version bundles a reviewed set of application guides.
+Generation works offline. The published 0.2.0 requires a
+[local profile](#custom-local-profile). Check your CLI with `papilio --version`.
+Upgrading the CLI leaves existing project files untouched.
 
 ```bash
-export PAPILIO_STANDARDS_DIR="$HOME/src/standards"
-export PAPILIO_AGENTS="codex,claude"
+papilio new orders --agent codex --agent claude
+```
 
-papilio new orders
+This creates `AGENTS.md`, `CLAUDE.md`, five scoped Claude rules and one
+shared handbook. Each entry contains the core and only the selected layout.
+For the bundled version, leave `PAPILIO_STANDARDS_DIR` unset or empty.
+
+To use the same selection across projects, set a default in your shell.
+
+```bash
+export PAPILIO_AGENTS="codex,claude"
+papilio new inventory
 papilio new storefront --layout layered --agent copilot
 papilio new plain --no-agents
 ```
 
-The first command creates `AGENTS.md`, `CLAUDE.md` and one shared set of
-guides. Repeat `--agent` to replace the entire environment selection for one
+Repeat `--agent` to replace the entire environment selection for one
 project. Duplicate IDs and shared paths produce a single file. Use
 `--no-agents` on its own to suppress the default. With no selection or a blank
-default, generation ignores the standards directory.
+default, generation omits all agent files and ignores any profile path.
 
 | ID | Project entry | Supported scope and limits |
 | --- | --- | --- |
 | `codex` | `AGENTS.md` | [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) reads one file per directory. Resolve a root `AGENTS.override.md` first. |
 | `generic` | `AGENTS.md` | For tools that read this project convention. Check the client's settings. |
-| `claude` | `CLAUDE.md` | [Claude Code](https://code.claude.com/docs/en/memory) loads this directly. Some versions also support an `AGENTS.md` fallback when Claude-specific instructions are absent. |
+| `claude` | `CLAUDE.md` | [Claude Code](https://code.claude.com/docs/en/memory) reads the project entry. The bundled profile adds path-scoped rules under `.claude/rules/`. |
 | `gemini` | `GEMINI.md` | [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) uses this default context filename. Workspace trust and custom names affect discovery. |
 | `copilot` | `.github/copilot-instructions.md` | [Copilot repository instructions](https://docs.github.com/en/copilot/reference/custom-instructions-support) cover GitHub.com chat. Some clients also read agent files. |
 | `cursor` | `AGENTS.md` | [Cursor's current rules documentation](https://docs.grok.com/build/agents-window/rules) covers Grok Build's Agents Window and Terminal UI. No duplicate MDC rule is needed. |
@@ -204,14 +205,23 @@ Review existing native rules and local overrides before enabling a client.
 
 Open the generated project root in the client. Start a fresh session after
 installing instructions. Paths inside each entry start at the project root,
-including those in `.github/copilot-instructions.md`. A typical local profile
-routes tasks to shared files in `docs/engineering/papilio/guides/`.
+including those in `.github/copilot-instructions.md`. Each bundled entry directs
+the agent to `docs/engineering/papilio/README.md`. This index links to 17
+local guides. Clients load their own entry files. Reading the linked guides
+is an explicit task instruction.
 
-| Guide | When to open it |
+| Handbook directory | When to consult it |
 | --- | --- |
-| `review.md` | Choose CLI commands, inspect installed APIs, navigate code and verify changes. |
-| `execution.md` | Choose Papilio Tools modules and check HTTP validation, DI, streaming and workers. |
-| `data.md` | Check repositories, pagination, transactions, cache, Redis, graph and vector operations. |
+| `common/` | Workflow, operation contracts, tools, verification, terminal behavior and public docs. |
+| `python-common/` | Python commands, concurrency, blocking work and performance. |
+| `python-web/` | Python ownership, stack choices, HTTP, data, execution and delivery. |
+| `guides/` | Papilio APIs, tool selection, CLI checks, data stores, workers and execution examples. |
+
+For a paginated route, combine HTTP contracts, data access and the Papilio
+pagination guidance. For a CLI change, combine the shared and Python CLI
+guides. Claude's scoped rules point to the same files for matching HTTP,
+data, execution, CLI and verification paths. The selected layout and project
+decisions govern placement throughout.
 
 To check discovery, ask the client to preview adding a feature without
 writing files, identify the installed import for blocking I/O and show
@@ -238,7 +248,21 @@ manually. Keep handwritten instructions, resolve shadowing overrides and rerun
 the preview. Installation only creates missing files and skips byte-identical
 ones. A deliberately customized file remains a conflict if selected again.
 
-### What gets copied
+If you used `papilio add tool graphify --agent codex` on 0.1.x, use
+`papilio add tool graphify` for tool installation and the separate command
+above for instructions. Previously installed skills stay in place.
+
+### Custom local profile
+
+Set `PAPILIO_STANDARDS_DIR` to the absolute path of a local standards
+checkout to replace the bundled guidance. This preserves the 0.2.0 contract.
+A custom profile supplies its own entry and three guides. The bundled
+handbook and scoped Claude rules are omitted. Invalid paths fail before
+writing files. Unset the variable to return to the bundled profile.
+
+```bash
+PAPILIO_STANDARDS_DIR="$HOME/src/standards" papilio new custom --agent codex
+```
 
 Under `profiles/papilio/`, Papilio reads UTF-8 `core.md`, exactly one of
 `layouts/modular.md`, `layouts/layered.md` or `layouts/mvc.md`, and the three

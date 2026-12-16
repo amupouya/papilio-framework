@@ -9,6 +9,26 @@ Build a wheel with `python -m build` and verify the installed CLI outside the
 checkout. Generate a project there and run the project's own tests with Python
 3.13 or 3.14.
 
+## Refresh the application guides
+
+Maintain shared rules in the standards repository. Update the reviewed
+snapshot in `papilio/_agent_profile/` explicitly when those rules change.
+Use only the public application material and retain its license.
+
+- Take the core, layouts and task guides from `profiles/papilio/`.
+  Point the core to the local handbook index.
+- Review `common/`, `python-common/` and `python-web/guides/` for application
+  guidance. Copy the last directory to `python-web/` and resolve links
+  within the handbook. Keep the project's decision rule and layout.
+- Keep the index, Claude path rules and file list in `papilio/cli/agents.py`
+  aligned. Keep private workspace instructions and personal skills out of
+  both distributions.
+
+Run `python -m pytest tests/integration/test_agents.py`. With the installed
+wheel and `PAPILIO_STANDARDS_DIR` unset, generate each layout with
+`--agent codex --agent claude` and repeat `papilio add agents codex claude
+--dry-run` inside it. All selected files should be identical.
+
 ## Release
 
 The GitHub repository is `amupouya/papilio-framework`. The distribution is

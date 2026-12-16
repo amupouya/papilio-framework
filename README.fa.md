@@ -77,8 +77,19 @@ recipe ردیس علاوه بر وابستگی، تنظیمات و اتصال Di
 | رابط ترمینال | [papilio-cli](https://github.com/amupouya/papilio-cli) | نمایش مشترک Rich برای فرمان‌های هر پروژه. |
 | انتشار | [papilio-relay](https://github.com/amupouya/papilio-relay) | اعلان انتشار و pull request از GitHub Actions. |
 
-از نسخهٔ ۰٫۲ می‌توانی [راهنمای Agentهای پروژه](docs/README.md#project-agent-instructions)
-را به انتخاب خودت از نسخهٔ محلی استانداردها کپی کنی. نصب ابزارها جداست.
+## راهنمای Agentهای پروژه
+
+نسخهٔ در حال توسعه [راهنماهای پروژه](docs/README.md#project-agent-instructions)
+را برای Codex، Claude Code و سایر ابزارهای پشتیبانی‌شده همراه خودش دارد.
+نسخهٔ منتشرشدهٔ ۰٫۲٫۰ به پروفایل محلی نیاز دارد. در نسخهٔ جدید هنگام
+ساخت پروژه می‌توانی Agentهای مورد استفاده‌ات را انتخاب کنی.
+
+```bash
+papilio new orders --agent codex --agent claude
+```
+
+پوشهٔ `orders/` را در یک نشست تازه باز کن. ساخت راهنماها اختیاری است و
+نصب ابزارها جداگانه انجام می‌شود.
 
 ## ابزارهای توسعه
 
