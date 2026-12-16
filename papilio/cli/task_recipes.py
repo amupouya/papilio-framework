@@ -51,8 +51,10 @@ class Broker:
         return self.transport != "memory"
 
     @property
-    def defaults(self) -> dict[str, str]:
-        values = {} if self.url is None else {"url": self.url}
+    def defaults(self) -> dict[str, object]:
+        values: dict[str, object] = {} if self.url is None else {"url": self.url}
+        if self.engine == "celery" and self.worker:
+            values.update(broker_pool_limit=10, broker_pool_acquire_timeout=None)
         if self.engine == "taskiq" and self.transport not in {"memory", "zmq"}:
             values["queue"] = "jobs"
             if self.transport == "rabbit":
@@ -112,6 +114,8 @@ def _template(name: str) -> Template:
 def _construct(broker: Broker) -> str:
     if broker.key == "celery-memory":
         return "    app = transport.InMemoryApp()\n    app.conf.task_always_eager = True"
+    if broker.engine == "celery":
+        return _template("celery-broker").substitute(prefix=broker.prefix)
     if broker.key == "taskiq-memory":
         return "    app = transport.InMemoryApp()"
     args = "options.url.get_secret_value()"
@@ -146,12 +150,20 @@ def adapter(broker: Broker) -> str:
                 kind = "capo" if broker.transport == "sqs" else "aio"
                 imports.append(f"from {broker.module}.{kind} import SQSBroker, SQSQueue")
     imports.append("from papilio_tools.discovery import get, load_modules")
-    secret = ", SecretStr" if broker.url is not None else ""
-    imports.append(f"from pydantic import BaseModel{secret}")
-    fields = [
-        "    url: SecretStr" if key == "url" else f'    {key}: str = "{value}"'
-        for key, value in broker.defaults.items()
-    ]
+    if broker.engine == "celery" and broker.worker:
+        imports.append("from pydantic import BaseModel, NonNegativeInt, PositiveFloat, SecretStr")
+        fields = [
+            "    url: SecretStr",
+            "    broker_pool_limit: NonNegativeInt = 10",
+            "    broker_pool_acquire_timeout: PositiveFloat | None = None",
+        ]
+    else:
+        secret = ", SecretStr" if broker.url is not None else ""
+        imports.append(f"from pydantic import BaseModel{secret}")
+        fields = [
+            "    url: SecretStr" if key == "url" else f'    {key}: str = "{value}"'
+            for key, value in broker.defaults.items()
+        ]
     headers = "\n".join(imports)
     construct = _construct(broker)
     return (
@@ -212,6 +224,11 @@ def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
             feature=feature, package=package, providers=providers
         )
         return test + "\n"
+    if broker.engine == "celery":
+        test = _template("test-celery-broker").substitute(
+            package=package, url=broker.url, feature=feature
+        )
+        return test + "\n"
     if broker.key == "taskiq-memory":
         return _template("test-memory").substitute(feature=feature, package=package) + "\n"
     arguments = "" if broker.url is None else f'url=SecretStr("{broker.url}")'
@@ -220,7 +237,6 @@ def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
         engine=broker.engine,
         config=broker.config,
         arguments=arguments,
-        cleanup="    app.close()" if broker.engine == "celery" else "",
     )
     if arguments:
         source = "from pydantic import SecretStr\n\n" + source

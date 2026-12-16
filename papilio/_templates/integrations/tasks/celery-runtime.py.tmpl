@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from contextvars import ContextVar
 from functools import wraps
 from threading import Lock
+from typing import TypeVar
 
 from anyio.from_thread import BlockingPortal, start_blocking_portal
 from celery import Celery, current_task
@@ -15,6 +16,7 @@ from ..config import Config
 from ..discovery import feature_modules
 from ..providers import providers
 
+R = TypeVar("R")
 _scope: ContextVar[AsyncContainer] = ContextVar("celery_request")
 
 
@@ -41,7 +43,7 @@ class TaskRuntime:
                     self._portal = portal
             return self._portal
 
-    async def _invoke[R](self, call: Callable[[], Awaitable[R]]) -> R:
+    async def _invoke(self, call: Callable[[], Awaitable[R]]) -> R:
         async with self.config.command_context(self.container), self.container() as scope:
             token = _scope.set(scope)
             try:
@@ -49,7 +51,7 @@ class TaskRuntime:
             finally:
                 _scope.reset(token)
 
-    def run[R](self, call: Callable[[], Awaitable[R]]) -> R:
+    def run(self, call: Callable[[], Awaitable[R]]) -> R:
         future = self._open().start_task_soon(self._invoke, call)
         try:
             return future.result()
@@ -63,7 +65,7 @@ class TaskRuntime:
             self._resources.close()
 
 
-def async_task[R](func: Callable[..., Awaitable[R]]) -> Callable[..., R]:
+def async_task(func: Callable[..., Awaitable[R]]) -> Callable[..., R]:
     """Decorate an async handler below @router.task()."""
     injected = wrap_injection(
         func=func, is_async=True, container_getter=lambda _args, _kwargs: _scope.get()

@@ -241,3 +241,18 @@ def test_celery_shares_the_health_contract(tmp_path: Path, layout: Layout, broke
     apply_changes(root, plan_add(root, recipe))
     assert runtime.exists()
     assert not doctor(root)
+
+
+def test_celery_broker_pool_is_configured_only_for_external_workers(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    apply_changes(root, plan_add(root, select("tasks", ["celery-redis-list"])))
+    config = root / "config.yml"
+    assert "broker_pool_limit: 10" in config.read_text()
+    assert not doctor(root)
+    config.write_text("celery:\n  broker_pool_limit: -1\n  broker_pool_acquire_timeout: 0\n")
+    errors = doctor(root)
+    for field in ("broker_pool_limit", "broker_pool_acquire_timeout"):
+        assert any(f"celery.{field}" in item for item in errors)
+    eager = create_project("local", tmp_path / "local")
+    apply_changes(eager, plan_add(eager, select("tasks", ["celery"])))
+    assert "broker_pool" not in (eager / "config.yml").read_text()

@@ -1,0 +1,15 @@
+from pydantic import SecretStr
+
+from $package.platform.integrations.celery import CeleryConfig, build
+
+
+def test_celery_composition() -> None:
+    options = CeleryConfig(
+        url=SecretStr("$url"),
+        broker_pool_limit=3,
+        broker_pool_acquire_timeout=2,
+    )
+    with build(options, ("$package.apps",)) as app:
+        assert app.conf.broker_pool_limit == 3
+        assert app.conf.broker_pool_acquire_timeout == 2
+        assert "$feature.ping" in app.tasks

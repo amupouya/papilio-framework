@@ -1,0 +1,5 @@
+    app = transport.${prefix}App(options.url.get_secret_value())
+    app.conf.update(
+        broker_pool_limit=options.broker_pool_limit,
+        broker_pool_acquire_timeout=options.broker_pool_acquire_timeout,
+    )

@@ -224,8 +224,8 @@ def _check_cache(value: object, redis: object, integrations: Path) -> list[str]:
 
 def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
     issues: list[str] = []
-    if name in {"aiohttp", "httpx"}:
-        return _check_http(name, fields)
+    if name in {"aiohttp", "httpx", "celery"}:
+        return _check_pool(name, fields)
     if name == "grpc":
         target = fields.get("target")
         if not isinstance(target, str) or not target.strip():
@@ -244,11 +244,14 @@ def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
     return issues
 
 
-def _check_http(name: str, fields: Mapping[str, object]) -> list[str]:
+def _check_pool(name: str, fields: Mapping[str, object]) -> list[str]:
     issues: list[str] = []
     if name == "aiohttp":
         counts = {"limit": 0, "limit_per_host": 0}
         durations = ("timeout", "connect_timeout", "keepalive_timeout")
+    elif name == "celery":
+        counts = {"broker_pool_limit": 0}
+        durations = ("broker_pool_acquire_timeout",)
     else:
         counts = {"max_connections": 1, "max_keepalive_connections": 0}
         durations = ("timeout", "connect_timeout", "pool_timeout", "keepalive_expiry")
@@ -258,7 +261,11 @@ def _check_http(name: str, fields: Mapping[str, object]) -> list[str]:
             issues.append(f"config.yml: {name}.{key} must be an integer >= {minimum}.")
     for key in durations:
         value = fields.get(key, 1)
-        if value is None and key in {"connect_timeout", "pool_timeout"}:
+        if value is None and key in {
+            "connect_timeout",
+            "pool_timeout",
+            "broker_pool_acquire_timeout",
+        }:
             continue
         keepalive = key.startswith("keepalive")
         if not _valid_duration(value, allow_zero=keepalive):
