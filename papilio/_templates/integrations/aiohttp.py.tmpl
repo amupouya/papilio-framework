@@ -1,18 +1,27 @@
 from collections.abc import AsyncIterator
 
-from aiohttp import ClientSession, ClientTimeout
+from aiohttp import ClientSession, ClientTimeout, TCPConnector
 from dishka import Provider, Scope
-from pydantic import BaseModel, PositiveFloat
+from pydantic import BaseModel, NonNegativeFloat, NonNegativeInt, PositiveFloat
 
 
-class AiohttpConfig(BaseModel):
+class AiohttpConfig(BaseModel, allow_inf_nan=False):
     timeout: PositiveFloat = 10
+    connect_timeout: PositiveFloat | None = None
+    limit: NonNegativeInt = 100
+    limit_per_host: NonNegativeInt = 0
+    keepalive_timeout: NonNegativeFloat = 15
 
 
 def provider(options: AiohttpConfig) -> Provider:
     async def session() -> AsyncIterator[ClientSession]:
-        timeout = ClientTimeout(total=options.timeout)
-        async with ClientSession(timeout=timeout) as client:
+        timeout = ClientTimeout(total=options.timeout, connect=options.connect_timeout)
+        connector = TCPConnector(
+            limit=options.limit,
+            limit_per_host=options.limit_per_host,
+            keepalive_timeout=options.keepalive_timeout,
+        )
+        async with ClientSession(timeout=timeout, connector=connector) as client:
             yield client
 
     bindings = Provider(scope=Scope.APP)

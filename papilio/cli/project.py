@@ -1,6 +1,7 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from dataclasses import dataclass
 from io import StringIO
+from math import isfinite
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -221,9 +222,7 @@ def _check_cache(value: object, redis: object, integrations: Path) -> list[str]:
 def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
     issues: list[str] = []
     if name in {"aiohttp", "httpx"}:
-        timeout = fields.get("timeout", 10)
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0:
-            issues.append(f"config.yml: {name}.timeout must be positive.")
+        return _check_http(name, fields)
     if name == "grpc":
         target = fields.get("target")
         if not isinstance(target, str) or not target.strip():
@@ -240,6 +239,35 @@ def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
     if name == "redis":
         return _check_redis(fields)
     return issues
+
+
+def _check_http(name: str, fields: Mapping[str, object]) -> list[str]:
+    issues: list[str] = []
+    if name == "aiohttp":
+        counts = {"limit": 0, "limit_per_host": 0}
+        durations = ("timeout", "connect_timeout", "keepalive_timeout")
+    else:
+        counts = {"max_connections": 1, "max_keepalive_connections": 0}
+        durations = ("timeout", "connect_timeout", "pool_timeout", "keepalive_expiry")
+    for key, minimum in counts.items():
+        value = fields.get(key, minimum)
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            issues.append(f"config.yml: {name}.{key} must be an integer >= {minimum}.")
+    for key in durations:
+        value = fields.get(key, 1)
+        if value is None and key in {"connect_timeout", "pool_timeout"}:
+            continue
+        keepalive = key.startswith("keepalive")
+        if not _valid_duration(value, allow_zero=keepalive):
+            description = "non-negative" if keepalive else "positive"
+            issues.append(f"config.yml: {name}.{key} must be {description}.")
+    return issues
+
+
+def _valid_duration(value: object, *, allow_zero: bool) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return isfinite(value) and (value >= 0 if allow_zero else value > 0)
 
 
 def _check_redis(fields: Mapping[str, object]) -> list[str]:

@@ -1,5 +1,7 @@
+import asyncio
+
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, PoolTimeout
 
 from $package.cli.scope import command_scope
 from $package.platform.config import Config
@@ -7,9 +9,27 @@ from $package.platform.integrations.httpx import HttpxConfig
 
 
 @pytest.mark.anyio
-async def test_httpx_lifetime() -> None:
-    async with command_scope(Config(httpx=HttpxConfig(timeout=3))) as scope:
+async def test_httpx_pool_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def hold(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n")
+            await writer.drain()
+            await reader.read()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    options = HttpxConfig(timeout=3, connect_timeout=2, pool_timeout=0.1, max_connections=1)
+    server = await asyncio.start_server(hold, "127.0.0.1", 0)
+    url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    async with server, command_scope(Config(httpx=options)) as scope:
         client = await scope.get(AsyncClient)
         assert client.timeout.read == 3
+        assert client.timeout.connect == 2
         assert client is await scope.get(AsyncClient)
+        async with client.stream("GET", url):
+            with pytest.raises(PoolTimeout):
+                await client.get(url)
     assert client.is_closed

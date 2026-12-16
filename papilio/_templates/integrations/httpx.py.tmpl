@@ -1,17 +1,32 @@
 from collections.abc import AsyncIterator
 
 from dishka import Provider, Scope
-from httpx import AsyncClient
-from pydantic import BaseModel, PositiveFloat
+from httpx import AsyncClient, Limits, Timeout
+from pydantic import BaseModel, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt
 
 
-class HttpxConfig(BaseModel):
+class HttpxConfig(BaseModel, allow_inf_nan=False):
     timeout: PositiveFloat = 10
+    connect_timeout: PositiveFloat | None = None
+    pool_timeout: PositiveFloat | None = None
+    max_connections: PositiveInt = 100
+    max_keepalive_connections: NonNegativeInt = 20
+    keepalive_expiry: NonNegativeFloat = 5
 
 
 def provider(options: HttpxConfig) -> Provider:
     async def session() -> AsyncIterator[AsyncClient]:
-        async with AsyncClient(timeout=options.timeout) as client:
+        limits = Limits(
+            max_connections=options.max_connections,
+            max_keepalive_connections=options.max_keepalive_connections,
+            keepalive_expiry=options.keepalive_expiry,
+        )
+        timeout = Timeout(
+            options.timeout,
+            connect=options.connect_timeout or options.timeout,
+            pool=options.pool_timeout or options.timeout,
+        )
+        async with AsyncClient(timeout=timeout, limits=limits) as client:
             yield client
 
     bindings = Provider(scope=Scope.APP)

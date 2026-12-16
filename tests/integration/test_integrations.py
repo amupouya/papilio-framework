@@ -194,3 +194,28 @@ def test_rate_limit_backends_share_the_app_redis_provider(tmp_path: Path) -> Non
     assert not doctor(root)
     with pytest.raises(ValueError, match="one rate limit backend"):
         select("ratelimit", ["redis", "memory"])
+
+
+@pytest.mark.parametrize(
+    ("name", "field", "bad"),
+    [
+        ("aiohttp", "limit", "-1"),
+        ("aiohttp", "limit_per_host", "1.5"),
+        ("aiohttp", "connect_timeout", "0"),
+        ("aiohttp", "keepalive_timeout", "-1"),
+        ("httpx", "max_connections", "0"),
+        ("httpx", "max_keepalive_connections", "false"),
+        ("httpx", "keepalive_expiry", "-1"),
+        ("httpx", "pool_timeout", "0"),
+        ("httpx", "connect_timeout", ".inf"),
+    ],
+)
+def test_doctor_checks_http_pool_options(tmp_path: Path, name: str, field: str, bad: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    recipe = select(name, [])
+    apply_changes(root, plan_add(root, recipe))
+    config = root / "config.yml"
+    assert not doctor(root)
+    config.write_text(f"{name}:\n  {field}: {bad}\n")
+    assert any(f"{name}.{field}" in issue for issue in doctor(root))
+    assert not plan_add(root, recipe)

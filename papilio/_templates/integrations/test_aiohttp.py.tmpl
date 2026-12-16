@@ -1,5 +1,5 @@
 import pytest
-from aiohttp import ClientSession, web
+from aiohttp import ClientSession, TCPConnector, web
 from aiohttp.test_utils import TestServer
 
 from $package.cli.scope import command_scope
@@ -15,9 +15,14 @@ async def test_aiohttp_lifetime() -> None:
     app = web.Application()
     app.router.add_get("/health", health)
     async with TestServer(app) as server:
-        async with command_scope(Config(aiohttp=AiohttpConfig(timeout=3))) as scope:
+        options = AiohttpConfig(timeout=3, connect_timeout=1, limit=8, limit_per_host=2)
+        async with command_scope(Config(aiohttp=options)) as scope:
             session = await scope.get(ClientSession)
             assert session.timeout.total == 3
+            assert session.timeout.connect == 1
+            assert isinstance(session.connector, TCPConnector)
+            assert session.connector.limit == 8
+            assert session.connector.limit_per_host == 2
             assert session is await scope.get(ClientSession)
             async with session.get(server.make_url("/health")) as response:
                 assert await response.text() == "ok"
