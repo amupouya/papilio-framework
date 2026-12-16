@@ -1,17 +1,15 @@
 ## Modular placement
 
-Each feature lives under `src/<package>/apps/<feature>/` with `api/public.py`,
-`contracts/services.py`, `domain/data.py`, `services/read.py`, `providers.py`
-and `cli.py`. Wire Dishka in providers. Keep global setup in
-`src/<package>/platform/` and process commands in `src/<package>/cli/`.
+Each app owns a coherent area under `src/<package>/apps/<app>/`.
+Inside it, group every section by feature. Product data, types, errors
+and domain contracts belong together in `domain/products.py`. Use
+`services/products.py`, `api/products.py`, `cli/products.py` and
+`providers/products.py` for that feature's operations and interfaces.
+Keep infrastructure composition in `platform/` and process entrypoints
+in the package's root `cli/`.
 
-Add files as needed. Put ORM models in `domain/models.py`, plain DTOs in
-`domain/data.py`, services in subject files like `services/files.py` and
-PostgreSQL queries in `postgres/files.py`. Use `stream/` or `taskiq/` only
-for real handlers. Avoid empty scaffolding and arbitrary limits on tables.
-
-Repositories, ORM classes, concrete services and private DTOs stay inside
-their app, even for reads and joins. Several focused classes can share a
-file. Isolate `ProductCreate` if only creation needs brand and category
-checks. Keep related repo-only reads together. Avoid a class per verb,
-table or dependency combination.
+Create an app with `papilio add app shop`. Add a capability with
+`papilio add feature products --app shop`. Add only sections the app needs.
+Task handlers use `tasks/products.py` or `tasks/products/<engine>.py`.
+Split a growing feature file into a package when responsibilities justify it.
+Keep repositories, ORM classes and private DTOs inside their owning app.

@@ -28,9 +28,13 @@ This project uses the `$layout` layout in `pyproject.toml`. Trace the
 Try `$project health show`. Settings, startup discovery and process-wide
 wiring live in [platform](src/$package/platform/).
 
-If you have the separate `papilio-framework` CLI, preview a new feature with
-`papilio add app billing --dry-run`. Replace `billing` with the feature name.
-Review the paths, then omit `--dry-run` to create the files.
+If you have the separate `papilio-framework` CLI, preview a new app with
+`papilio add app billing --dry-run`. Review the paths, then omit `--dry-run`.
+In a modular project, add capabilities inside an app with
+`papilio add feature products --app billing --dry-run`. Omit the flag to create
+`billing/domain/products.py`, `billing/services/products.py` and matching API,
+CLI and provider files. Domain records and contracts share the feature file.
+Try `$project billing products show` or request `/billing/products`.
 Use `papilio list integration` to inspect optional providers. Try one of
 these previews, then omit `--dry-run` for the capabilities this project needs.
 

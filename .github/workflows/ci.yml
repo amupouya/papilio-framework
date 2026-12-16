@@ -86,6 +86,10 @@ jobs:
             test -s "smoke-$layout/.claude/rules/papilio-http.md"
             test -s "smoke-$layout/docs/engineering/papilio/README.md"
             "$RUNNER_TEMP/framework/bin/papilio" add app billing --path "smoke-$layout"
+            if [[ "$layout" == modular ]]; then
+              "$RUNNER_TEMP/framework/bin/papilio" add feature products --app billing --path "smoke-$layout"
+              "$RUNNER_TEMP/framework/bin/papilio" add feature invoices --app billing --path "smoke-$layout"
+            fi
           done
       - name: Install and run local development tools from the wheel
         if: matrix.python == '3.13'

@@ -75,6 +75,21 @@ Keep secrets out of logs, fixtures and generated files. Use one poller per
 Telegram token or authenticate incoming webhooks. Verify Bale methods and
 update formats independently. Test with synthetic updates and no network.
 
+## Feature placement
+
+For modular projects, keep each app under `apps/<app>/`. Within every section,
+group code by capability, for example `domain/products.py`, `services/products.py`,
+`api/products.py`, `cli/products.py` and `providers/products.py`. Domain records,
+related types, errors and domain contracts share the feature's domain module.
+Preserve the boundary between domain definitions, I/O and transport handlers.
+Create only the sections needed. A growing feature module can become a package.
+
+Task declarations use `apps/<app>/tasks/<feature>.py` or a feature package
+with one module per engine when needed. Keep each native `router` with its feature. Bot handlers use
+`bot/<feature>.py`. Use the generated health modules as runnable examples.
+Discovery and process composition remain in the application package's platform
+and root CLI. Check the project's selected layout before moving files.
+
 ## Scope and wiring
 
 Check the installed provider, worker and transport APIs and the nearest

@@ -23,12 +23,11 @@ orders/
 │   │   ├── providers.py
 │   │   └── web.py
 │   └── apps/health/
-│       ├── api/public.py
-│       ├── contracts/services.py
-│       ├── domain/data.py
-│       ├── services/read.py
-│       ├── cli.py
-│       └── providers.py
+│       ├── api/health.py
+│       ├── domain/health.py
+│       ├── services/health.py
+│       ├── cli/health.py
+│       └── providers/health.py
 └── tests/
     ├── unit/
     ├── integration/
@@ -41,10 +40,11 @@ shutdown. `platform/web.py` composes FastAPI, discovers feature routers, and
 owns its Dishka container. `platform/providers.py` selects infrastructure
 providers and is shared by the web and operator commands.
 
-Keep each feature next to the others under `apps/`. Put transport declarations
-in `api/`, protocols in `contracts/`, domain data in `domain/`, operations
-in `services/` and feature registrations in `providers.py`. Add storage and
-worker modules only for integrations the feature uses. The generated README
+Each app groups a coherent area under `apps/<app>/`. Inside it, group each
+section by capability. For example, product data, types, errors and domain
+contracts live together in `domain/products.py`. Use `services/products.py`,
+`api/products.py`, `cli/products.py` and `providers/products.py` for operations,
+interfaces and bindings. Add storage and worker modules when needed. The generated README
 links to the health route, service, provider and CLI for the selected layout.
 
 ## Configure and run
@@ -119,7 +119,7 @@ papilio new store --layout mvc
 ```
 
 All three projects use the same platform and process runner. Modular keeps
-each feature under `apps/<feature>`. Layered groups features by concerns such
+each app under `apps/<app>`, with feature files inside its sections. Layered groups features by concerns such
 as `apps/api` and `apps/services`. MVC adds `apps/controllers`, `apps/models`
 and `apps/views`. Each generated starter contains the same health service,
 a discovered route, a Dishka provider and a feature CLI command.
@@ -363,6 +363,63 @@ and replicas when sizing against an upstream budget. Run `papilio doctor`
 to check the YAML. Environment overrides use the same fields, for example
 `PAPILIO_HTTPX__POOL_TIMEOUT=2`.
 
+## Add capabilities inside an app
+
+The modular layout supports several capabilities inside one app.
+
+```bash
+papilio add app shop
+papilio add feature products --app shop --dry-run
+papilio add feature products --app shop
+papilio add feature orders --app shop
+python -m pip install --group test -e .
+python -m pytest
+```
+
+```text
+apps/shop/
+├── domain/
+│   ├── shop.py
+│   ├── products.py
+│   └── orders.py
+├── services/
+│   ├── shop.py
+│   ├── products.py
+│   └── orders.py
+├── api/
+│   ├── shop.py
+│   ├── products.py
+│   └── orders.py
+├── cli/
+│   ├── shop.py
+│   ├── products.py
+│   └── orders.py
+└── providers/
+    ├── shop.py
+    ├── products.py
+    └── orders.py
+```
+
+The app's starter capability is named after the app. A new product capability
+gets an independent `/shop/products` route and `orders shop products show`
+command, alongside `/shop` and `orders shop show`. It includes a test exercising
+both interfaces. Domain data and its protocol share `domain/products.py`.
+Split a feature file into a package when the responsibility requires more files.
+
+An optional `tasks/products.py` belongs inside the same app. When several
+engines serve that capability, use `tasks/products/celery.py` and
+`tasks/products/taskiq.py`. Startup selects each engine's native router type. Add other
+sections, such as `postgres/products.py`, only when the feature needs them.
+The feature command requires a modular project and an existing app. It previews
+or creates new files and rejects collisions before writing anything.
+
+For projects generated with 0.5.0 or earlier, compare with a fresh starter
+before adopting this layout. Move the app's domain data and contracts into
+feature files, move providers and CLI modules into their section packages,
+and update imports and CLI registration. Move worker declarations under
+`tasks/<feature>/<engine>.py` together with the generated engine discovery.
+Existing projects keep their files when the framework CLI is upgraded.
+
 ## Run background work
 
 Choose one transport per engine. Inspect the available combinations with
@@ -379,7 +436,9 @@ orders run web taskiq
 `papilio add tasks celery --broker rabbit` add independent engines. Set their
 connection details separately. Task broker URLs are independent of `redis.url`.
 Check the generated health handlers in the `taskiq`, `stream` and `celery`
-sections. Each exports a native `router`. Startup discovers the handlers and
+sections. Each exports a native `router`. In modular projects these modules live under
+`apps/health/tasks/health/<engine>.py`. Each engine discovers its own modules.
+Bot handlers live under `apps/health/bot/health.py`. Startup discovers the handlers and
 the provider exposes the corresponding producer or app.
 
 Only `web` starts by default. External transports add worker names to the
@@ -397,7 +456,7 @@ place `@async_task` immediately below `@router.task()`.
 ```python
 from dishka import FromDishka
 
-from orders.apps.health.contracts.services import HealthReader
+from orders.apps.health.domain.health import HealthReader
 from orders.platform.integrations.celery_runtime import async_task
 
 

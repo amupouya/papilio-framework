@@ -38,7 +38,7 @@ Dishka bindings. [Configure and run a generated app](docs/README.md#configure-an
 
 | Layout | Where you work |
 | --- | --- |
-| `modular` | Each feature owns its API, contracts, domain and services under `apps/<feature>/`. |
+| `modular` | Each app owns a coherent area under `apps/<app>/`, with feature files inside domain, services, API and other sections. |
 | `layered` | Features live in shared layers such as `apps/api/` and `apps/services/`. |
 | `mvc` | Controllers, models and views have separate homes under `apps/`. |
 

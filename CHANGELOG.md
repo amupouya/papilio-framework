@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Group modular apps by area and files within each section by feature.
+  Combine domain records and contracts in `domain/<feature>.py`.
+- Add `papilio add feature products --app shop` with namespaced API and CLI
+  examples and tests. Existing feature files are preserved on collision.
+- Keep task declarations under `tasks/<feature>/<engine>.py` and discover
+  each engine independently. Update agent guides and migration examples.
+
 ## 0.5.0
 
 Upgrade with `python -m pip install --upgrade papilio-framework`. Create a
