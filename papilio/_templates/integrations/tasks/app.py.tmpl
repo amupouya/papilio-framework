@@ -11,8 +11,8 @@ $fields
 def build(options: $config, roots: tuple[str, ...]) -> transport.${prefix}App:
 $construct
     sections = feature_modules(roots, "$section")
-    for module in load_modules(*sections["$section"]):
-        if "router" in vars(module):
+    for module in load_modules(*$modules):
+        if isinstance(vars(module).get("router"), transport.${prefix}Router):
             router = get(module, "router", kind=transport.${prefix}Router)
             app.include_router(router)
     return app

@@ -31,10 +31,10 @@ def test_new_writes_the_modular_project(tmp_path: Path) -> None:
     assert (package / "cli" / "Procfile").is_file()
     assert (package / "platform" / "web.py").is_file()
     feature = package / "apps" / "health"
-    assert (feature / "api" / "public.py").is_file()
-    assert (feature / "contracts" / "services.py").is_file()
-    assert (feature / "domain" / "data.py").is_file()
-    assert (feature / "services" / "read.py").is_file()
+    assert (feature / "api" / "health.py").is_file()
+    assert not (feature / "contracts").exists()
+    assert (feature / "domain" / "health.py").is_file()
+    assert (feature / "services" / "health.py").is_file()
     for group in ("unit", "integration", "runtime"):
         assert list((target / "tests" / group).glob("test_*.py"))
     for path in target.rglob("*.py"):
@@ -53,7 +53,7 @@ def test_new_will_not_overwrite_existing_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("layout", "route", "provider", "section"),
     [
-        ("modular", "health/api/public.py", "health/providers.py", "api"),
+        ("modular", "health/api/health.py", "health/providers/health.py", "api"),
         ("layered", "api/health.py", "providers/health.py", "api"),
         ("mvc", "controllers/health.py", "providers/health.py", "controllers"),
     ],

@@ -169,12 +169,23 @@ def _worker_files(
     name = key.split("-")[0]
     package = base.name
     section = {"faststream": "stream", "aiogram": "bot"}.get(name, name)
-    parts = ("health", section) if layout == "modular" else (section, "health")
+    if layout == "modular":
+        parts = (
+            ("health", "bot", "health")
+            if name == "aiogram"
+            else ("health", "tasks", "health", name)
+        )
+    else:
+        parts = (section, "health")
     module = ".".join(parts)
-    feature = base / "apps" / parts[0]
-    handler = feature / f"{parts[1]}.py"
-    if not (feature / "__init__.py").exists():
-        changes[feature / "__init__.py"] = ""
+    feature = base / "apps"
+    handler = feature.joinpath(*parts).with_suffix(".py")
+    directory = handler.parent
+    while directory != feature:
+        init = directory / "__init__.py"
+        if not init.exists():
+            changes[init] = ""
+        directory = directory.parent
     if name == "aiogram":
         example = template("bot_handler").substitute()
         source = template("aiogram").substitute(handler=module)
@@ -188,7 +199,7 @@ def _worker_files(
             runtime = base / "platform" / "integrations" / "celery_runtime.py"
             content = task_recipes.runtime_source()
             _new(changes, runtime, content, installed=installed)
-        source = task_recipes.adapter(broker)
+        source = task_recipes.adapter(broker, layout)
         test = task_recipes.test_source(package, broker, f"{package}.apps.{module}", layout)
         entrypoints = task_recipes.entrypoints(broker)
         commands = task_recipes.processes(package, broker) if broker.worker else {}

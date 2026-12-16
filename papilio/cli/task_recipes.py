@@ -126,7 +126,7 @@ def _construct(broker: Broker) -> str:
     return f"    app = transport.{broker.prefix}App({args})"
 
 
-def adapter(broker: Broker) -> str:
+def adapter(broker: Broker, layout: str) -> str:
     native = broker.engine == "faststream" or broker.key == "taskiq-rabbit"
     stdlib = ""
     imports = [f"import {broker.module} as transport"]
@@ -164,6 +164,11 @@ def adapter(broker: Broker) -> str:
             "    url: SecretStr" if key == "url" else f'    {key}: str = "{value}"'
             for key, value in broker.defaults.items()
         ]
+    section = "stream" if broker.engine == "faststream" else broker.engine
+    modules = f'sections["{section}"]'
+    if layout == "modular":
+        section = "tasks"
+        modules = 'sections["tasks"]'
     headers = "\n".join(imports)
     construct = _construct(broker)
     return (
@@ -175,7 +180,8 @@ def adapter(broker: Broker) -> str:
             config=broker.config,
             fields="\n".join(fields) or "    pass",
             construct=construct,
-            section="stream" if broker.engine == "faststream" else broker.engine,
+            section=section,
+            modules=modules,
             provider=provider,
         )
         .lstrip()
@@ -213,7 +219,8 @@ def processes(package: str, broker: Broker) -> dict[str, str]:
 
 def _health_module(layout: str, template: str) -> str:
     paths = Layout(layout).feature_paths("health")
-    return paths[template].removesuffix(".py").replace("/", ".")
+    path = paths.get(template, paths["domain/data.py"])
+    return path.removesuffix(".py").replace("/", ".")
 
 
 def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:

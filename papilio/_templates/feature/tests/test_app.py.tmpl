@@ -24,7 +24,7 @@ async def test_${module}_route_is_discovered() -> None:
 
 def test_${module}_command_is_discovered() -> None:
     project_cli = create_cli(Config())
-    result = CliRunner().invoke(project_cli, ["$slug", "show"])
+    result = CliRunner().invoke(project_cli, $commands)
 
     assert result.exit_code == 0, result.output
     assert result.output.strip() == "ok"

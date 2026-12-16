@@ -7,7 +7,7 @@ from $contract import $reader
 from $package.cli.scope import command_scope
 from $package.platform.config import Config
 
-cli = typer.Typer(help="Run commands for the $slug app.")
+cli = typer.Typer(name="$cli_slug", help="Run commands for $cli_slug.")
 
 
 @cli.command()

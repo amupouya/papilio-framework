@@ -13,18 +13,18 @@ class Layout(StrEnum):
     @property
     def cli_owner(self) -> str:
         if self is Layout.MODULAR:
-            return 'module.__name__.rsplit(".", 2)[-2]'
+            return 'module.__name__.rsplit(".cli.", 1)[0].rsplit(".", 1)[-1]'
         return 'module.__name__.rsplit(".", 1)[-1]'
 
-    def feature_paths(self, name: str) -> dict[str, str]:
+    def feature_paths(self, name: str, *, app: str | None = None) -> dict[str, str]:
         if self is Layout.MODULAR:
+            owner = name if app is None else app
             return {
-                "api/public.py": f"{name}/api/public.py",
-                "contracts/services.py": f"{name}/contracts/services.py",
-                "domain/data.py": f"{name}/domain/data.py",
-                "services/read.py": f"{name}/services/read.py",
-                "providers.py": f"{name}/providers.py",
-                "cli.py": f"{name}/cli.py",
+                "api/public.py": f"{owner}/api/{name}.py",
+                "domain/data.py": f"{owner}/domain/{name}.py",
+                "services/read.py": f"{owner}/services/{name}.py",
+                "providers.py": f"{owner}/providers/{name}.py",
+                "cli.py": f"{owner}/cli/{name}.py",
             }
         if self is Layout.LAYERED:
             return {

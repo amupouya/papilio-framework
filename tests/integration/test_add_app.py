@@ -11,7 +11,12 @@ from papilio.cli.new import create_project
 @pytest.mark.parametrize(
     ("layout", "route", "provider", "contract"),
     [
-        (Layout.MODULAR, "billing/api/public.py", "billing/providers.py", "contracts/services.py"),
+        (
+            Layout.MODULAR,
+            "billing/api/billing.py",
+            "billing/providers/billing.py",
+            "domain/billing.py",
+        ),
         (Layout.LAYERED, "api/billing.py", "providers/billing.py", "contracts/billing.py"),
         (Layout.MVC, "controllers/billing.py", "providers/billing.py", "contracts/billing.py"),
     ],
@@ -72,3 +77,52 @@ def test_add_app_rejects_the_name_of_an_existing_cli_command(tmp_path: Path) -> 
 
     assert result.exit_code == 1
     assert "not available" in result.output
+
+
+def test_add_features_to_one_app_is_previewable_and_preserves_existing_files(
+    tmp_path: Path,
+) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    runner = CliRunner()
+    suffix = ["--path", str(root)]
+    assert runner.invoke(main, ["add", "app", "shop", *suffix]).exit_code == 0
+    base = root / "src/orders/apps/shop"
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    for feature in ("products", "orders"):
+        command = ["add", "feature", feature, "--app", "shop", *suffix]
+        preview = runner.invoke(main, [*command, "--dry-run"])
+        assert preview.exit_code == 0, preview.output
+        assert not (base / "domain" / f"{feature}.py").exists()
+        result = runner.invoke(main, command)
+        assert result.exit_code == 0, result.output
+        for section in ("domain", "services", "api", "cli", "providers"):
+            assert (base / section / f"{feature}.py").is_file()
+        assert runner.invoke(main, command).exit_code == 1
+    assert all(p.read_bytes() == text for p, text in before.items())
+    assert not (base / "contracts").exists()
+    assert "ProductsReader" in (base / "domain/products.py").read_text()
+    assert not (base / "domain/data.py").exists()
+
+
+def test_feature_requires_an_existing_modular_app(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    command = ["add", "feature", "products", "--app", "missing", "--path", str(root)]
+    result = CliRunner().invoke(main, command)
+    assert result.exit_code == 1 and "Create the app first" in result.output
+    assert not (root / "src/orders/apps/missing").exists()
+
+
+def test_feature_rejects_symlinked_section_without_writing(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    runner = CliRunner()
+    suffix = ["--path", str(root)]
+    assert runner.invoke(main, ["add", "app", "shop", *suffix]).exit_code == 0
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "src/orders/apps/shop/tasks").symlink_to(outside, target_is_directory=True)
+    (root / "src/orders/apps/shop/domain").rename(root / "src/orders/apps/shop/old_domain")
+    (root / "src/orders/apps/shop/domain").symlink_to(outside, target_is_directory=True)
+    result = runner.invoke(main, ["add", "feature", "products", "--app", "shop", *suffix])
+    assert result.exit_code == 1
+    assert not list(outside.iterdir())
+    assert not (root / "src/orders/apps/shop/api/products.py").exists()

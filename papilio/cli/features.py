@@ -22,9 +22,9 @@ def app_names(name: str) -> tuple[str, str]:
 
 
 def feature_files(
-    apps: Path, package: str, layout: Layout, slug: str, module: str
+    apps: Path, package: str, layout: Layout, slug: str, module: str, *, app: str | None = None
 ) -> dict[Path, str]:
-    paths = layout.feature_paths(module)
+    paths = layout.feature_paths(module, app=app)
     names = {
         key: f"{package}.apps.{path.removesuffix('.py').replace('/', '.')}"
         for key, path in paths.items()
@@ -33,7 +33,7 @@ def feature_files(
     values = {
         "package": package,
         "domain": names["domain/data.py"],
-        "contract": names["contracts/services.py"],
+        "contract": names.get("contracts/services.py", names["domain/data.py"]),
         "service": names["services/read.py"],
         "slug": slug,
         "module": module,
@@ -43,6 +43,21 @@ def feature_files(
         "view_import": "",
         "view": "Result(data=status)",
     }
+    contract = values["contract"]
+    domain = values["domain"]
+    values["domain_imports"] = (
+        f"from {domain} import {values['reader']}, {values['status_type']}"
+        if contract == domain
+        else (
+            f"from {contract} import {values['reader']}\n"
+            f"from {domain} import {values['status_type']}"
+        )
+    )
+    values["route_name"] = f"{app}_{module}" if app else module
+    if app is not None:
+        owner_slug = app.replace("_", "-")
+        values["slug"] = f"{owner_slug}/{slug}"
+    values["cli_slug"] = slug
     if layout is Layout.MVC:
         values["view_import"] = f"\nfrom {names['view.py']} import {module}_view"
         values["view"] = f"{module}_view(status)"
@@ -57,7 +72,12 @@ def feature_files(
             if not init.exists():
                 output.setdefault(init, "")
             directory = directory.parent
-        source_text = source.joinpath(f"{filename}.tmpl").read_text(encoding="utf-8")
+        source_name = (
+            "domain/feature.py"
+            if layout is Layout.MODULAR and filename == "domain/data.py"
+            else filename
+        )
+        source_text = source.joinpath(f"{source_name}.tmpl").read_text(encoding="utf-8")
         template = Template(source_text)
         output[path] = template.substitute(values)
     return output

@@ -39,9 +39,20 @@ def create_cli(config: Config | None = None) -> typer.Typer:
 
     discovery = settings.discovery
     sections = feature_modules(discovery.roots, discovery.cli)
+    groups: dict[str, typer.Typer] = {}
+    children: list[tuple[str, str, typer.Typer]] = []
     for module in load_modules(*sections[discovery.cli]):
         owner = $cli_owner
         owner = owner.replace("_", "-")
         for commands in objects(module, typer.Typer):
-            cli.add_typer(commands, name=owner)
+            feature = commands.info.name
+            if feature is not None and feature != owner:
+                children.append((owner, feature, commands))
+            else:
+                groups[owner] = commands
+    for owner, feature, commands in children:
+        group = groups.setdefault(owner, typer.Typer())
+        group.add_typer(commands, name=feature)
+    for owner, commands in groups.items():
+        cli.add_typer(commands, name=owner)
     return cli

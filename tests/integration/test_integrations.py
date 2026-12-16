@@ -84,7 +84,12 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
     assert (sources / "cli/faststream_worker.py").is_file()
     assert not (sources / "cli/taskiq_worker.py").exists()
     for section in ("taskiq", "stream", "celery", "bot"):
-        path = f"health/{section}.py" if layout is Layout.MODULAR else f"{section}/health.py"
+        path = f"{section}/health.py"
+        if layout is Layout.MODULAR:
+            engine = "faststream" if section == "stream" else section
+            path = (
+                "health/bot/health.py" if section == "bot" else f"health/tasks/health/{engine}.py"
+            )
         assert (sources / "apps" / path).is_file()
     after = snapshot(root)
     assert runner.invoke(main, command).exit_code == 0
@@ -150,12 +155,13 @@ def test_cache_backend_is_one_command(tmp_path: Path, backend: str) -> None:
         "platform/installed.py",
         "platform/integrations/grpc.py",
         "cli/taskiq_worker.py",
-        "apps/health/taskiq.py",
+        "apps/health/tasks/health/taskiq.py",
         "cli/Procfile",
     ],
 )
 def test_conflicting_files_abort_entire_batch(tmp_path: Path, collision: str) -> None:
     root = create_project("orders", tmp_path / "demo")
+    (root / "src/orders" / collision).parent.mkdir(parents=True, exist_ok=True)
     (root / "src/orders" / collision).write_text("taskiq: custom\n")
     before = snapshot(root)
     result = CliRunner().invoke(
@@ -230,7 +236,7 @@ def test_celery_shares_the_health_contract(tmp_path: Path, layout: Layout, broke
     assert not runtime.exists()
     recipe = select("tasks", ["celery"], broker)
     apply_changes(root, plan_add(root, recipe))
-    handler = "health/celery.py" if layout is Layout.MODULAR else "celery/health.py"
+    handler = "health/tasks/health/celery.py" if layout is Layout.MODULAR else "celery/health.py"
     source = (base / "apps" / handler).read_text()
     assert "FromDishka[HealthReader]" in source
     assert runtime.is_file()
