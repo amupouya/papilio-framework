@@ -27,7 +27,8 @@ def test_application_runs_its_configured_web_process(tmp_path: Path) -> None:
     )
     ready = False
     try:
-        deadline = monotonic() + 10
+        # Include cold imports when optional integrations are installed.
+        deadline = monotonic() + 30
         while monotonic() < deadline and process.poll() is None:
             try:
                 response = httpx.get(f"http://{host}:{port}/health", timeout=0.25, trust_env=False)
@@ -65,7 +66,7 @@ def test_run_accepts_a_project_defined_process(tmp_path: Path) -> None:
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=30,
         check=True,
     )
     assert "custom process started" in completed.stdout
