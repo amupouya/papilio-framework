@@ -165,6 +165,9 @@ def plan_add(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
     for entry in entries:
         target = Requirement(entry.requirement)
         _add_requirement(dependencies, target, require_version=entry.mode == "recipe")
+        if entry.integration.startswith("celery-"):
+            anyio = Requirement("anyio>=4.0,<5")
+            _add_requirement(dependencies, anyio, require_version=True)
         if entry.integration == "db":
             sqlite = Requirement("aiosqlite>=0.20,<1")
             _add_requirement(dependencies, sqlite)
@@ -315,13 +318,26 @@ def doctor(root: Path) -> list[str]:
             issues.append(
                 f"Missing integration file for {name}. Run papilio add integration {key}."
             )
-        if key in BROKERS:
-            for file in entrypoints(BROKERS[key]):
-                if not (base / "cli" / file).is_file():
-                    issues.append(f"Missing cli/{file}. Run papilio add integration {key}.")
+        missing = _check_worker_files(base, key)
+        issues.extend(missing)
         errors = _check_section(name, data)
         issues.extend(errors)
     return issues
+
+
+def _check_worker_files(base: Path, key: str) -> list[str]:
+    if key not in BROKERS:
+        return []
+    broker = BROKERS[key]
+    paths = [Path("cli") / name for name in entrypoints(broker)]
+    if broker.engine == "celery":
+        runtime = Path("platform/integrations/celery_runtime.py")
+        paths.append(runtime)
+    return [
+        f"Missing {path}. Run papilio add integration {key}."
+        for path in paths
+        if not (base / path).is_file()
+    ]
 
 
 def _check_section(name: str, data: Mapping[str, object]) -> list[str]:

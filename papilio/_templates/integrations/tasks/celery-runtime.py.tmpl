@@ -1,0 +1,79 @@
+"""Run async dependencies on one event loop per Celery worker process."""
+
+from collections.abc import Awaitable, Callable
+from contextlib import ExitStack
+from contextvars import ContextVar
+from functools import wraps
+from threading import Lock
+
+from anyio.from_thread import BlockingPortal, start_blocking_portal
+from celery import Celery, current_task
+from dishka import AsyncContainer, make_async_container
+from dishka.integrations.base import wrap_injection
+
+from ..config import Config
+from ..discovery import feature_modules
+from ..providers import providers
+
+_scope: ContextVar[AsyncContainer] = ContextVar("celery_request")
+
+
+class TaskRuntime:
+    def __init__(self, app: Celery, config: Config) -> None:
+        self.config = config
+        self._lock = Lock()
+        self._resources = ExitStack()
+        self._portal: BlockingPortal | None = None
+        setattr(app, "papilio_runtime", self)
+
+    def _open(self) -> BlockingPortal:
+        # Start lazily in the child that executes the first task, never in the parent.
+        with self._lock:
+            if self._portal is None:
+                discovery = self.config.discovery
+                modules = feature_modules(discovery.roots, discovery.providers)
+                bindings = providers(self.config, modules[discovery.providers])
+                with ExitStack() as stack:
+                    portal = stack.enter_context(start_blocking_portal())
+                    self.container = portal.call(make_async_container, *bindings)
+                    stack.callback(portal.call, self.container.close)
+                    self._resources = stack.pop_all()
+                    self._portal = portal
+            return self._portal
+
+    async def _invoke[R](self, call: Callable[[], Awaitable[R]]) -> R:
+        async with self.config.command_context(self.container), self.container() as scope:
+            token = _scope.set(scope)
+            try:
+                return await call()
+            finally:
+                _scope.reset(token)
+
+    def run[R](self, call: Callable[[], Awaitable[R]]) -> R:
+        future = self._open().start_task_soon(self._invoke, call)
+        try:
+            return future.result()
+        except BaseException:
+            future.cancel()
+            raise
+
+    def close(self, **kwargs: object) -> None:
+        with self._lock:
+            self._portal = None
+            self._resources.close()
+
+
+def async_task[R](func: Callable[..., Awaitable[R]]) -> Callable[..., R]:
+    """Decorate an async handler below @router.task()."""
+    injected = wrap_injection(
+        func=func, is_async=True, container_getter=lambda _args, _kwargs: _scope.get()
+    )
+
+    @wraps(injected)
+    def run(*args: object, **kwargs: object) -> R:
+        runtime = getattr(current_task.app, "papilio_runtime", None)
+        if not isinstance(runtime, TaskRuntime):
+            raise RuntimeError("Run this task with the configured Celery worker or provider.")
+        return runtime.run(lambda: injected(*args, **kwargs))
+
+    return run

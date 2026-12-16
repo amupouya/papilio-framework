@@ -1,8 +1,14 @@
+from celery.signals import worker_process_shutdown, worker_shutdown
+
 from ..platform.config import load_config
 from ..platform.integrations.celery import build
+from ..platform.integrations.celery_runtime import TaskRuntime
 
 settings = load_config()
 if settings.celery is None:
     raise ValueError("Enable celery before starting its worker.")
 
 app = build(settings.celery, settings.discovery.roots)
+runtime = TaskRuntime(app, settings)
+worker_process_shutdown.connect(runtime.close)
+worker_shutdown.connect(runtime.close)

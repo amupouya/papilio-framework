@@ -1,9 +1,14 @@
+from asyncio import get_running_loop
+from collections.abc import AsyncIterator
+
 import pytest
+from dishka import FromDishka, Provider, Scope
 from papilio_tasks.celery.brokers.memory import InMemoryApp
 
 from $package.cli.scope import command_scope
 from $package.platform.config import Config
 from $package.platform.integrations.celery import CeleryConfig
+from $package.platform.integrations.celery_runtime import async_task
 
 
 @pytest.mark.anyio
@@ -12,3 +17,55 @@ async def test_celery_discovers_and_executes_health_task() -> None:
         app = await scope.get(InMemoryApp)
         task = app.tasks["$feature.ping"]
         assert task.delay().get(timeout=5) == "ok"
+
+
+class Resource:
+    pass
+
+
+class Request:
+    pass
+
+
+@pytest.mark.anyio
+async def test_worker_reuses_app_resources_and_closes_each_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+    provider = Provider()
+
+    async def resource() -> AsyncIterator[Resource]:
+        events.append("open")
+        try:
+            yield Resource()
+        finally:
+            events.append("close")
+
+    async def request(resource: Resource) -> AsyncIterator[Request]:
+        events.append("begin")
+        try:
+            yield Request()
+        finally:
+            events.append("end")
+
+    provider.provide(resource, scope=Scope.APP)
+    provider.provide(request, scope=Scope.REQUEST)
+    monkeypatch.setattr("$providers.probe", provider, raising=False)
+
+    async with command_scope(Config(celery=CeleryConfig())) as scope:
+        app = await scope.get(InMemoryApp)
+
+        @app.task(shared=False, lazy=False)
+        @async_task
+        async def probe(fail: bool, request: FromDishka[Request]) -> int:
+            if fail:
+                raise ValueError("expected")
+            return id(get_running_loop())
+
+        loop = probe.delay(False).get(timeout=5)
+        with pytest.raises(ValueError, match="expected"):
+            probe.delay(True).get(timeout=5)
+        assert probe.delay(False).get(timeout=5) == loop
+        assert events == ["open", "begin", "end", "begin", "end", "begin", "end"]
+
+    assert events[-1] == "close"

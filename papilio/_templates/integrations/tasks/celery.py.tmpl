@@ -1,9 +1,13 @@
-    def open_app() -> Iterator[transport.${prefix}App]:
-        app = build(options, roots)
-        try:
-            yield app
-        finally:
-            app.close()
+    from ..config import Config
+    from .celery_runtime import TaskRuntime
+
+    def open_app(config: Config) -> Iterator[transport.${prefix}App]:
+        with build(options, roots) as app:
+            runtime = TaskRuntime(app, config)
+            try:
+                yield app
+            finally:
+                runtime.close()
 
     bindings = Provider(scope=Scope.APP)
     bindings.provide(open_app)

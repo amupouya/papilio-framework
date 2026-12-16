@@ -183,9 +183,13 @@ def _worker_files(
         commands = {"bot": f"python -m {package}.cli.bot"}
     else:
         broker = task_recipes.BROKERS[key]
-        example = task_recipes.handler(broker)
+        example = task_recipes.handler(broker, package, layout)
+        if name == "celery":
+            runtime = base / "platform" / "integrations" / "celery_runtime.py"
+            content = task_recipes.runtime_source()
+            _new(changes, runtime, content, installed=installed)
         source = task_recipes.adapter(broker)
-        test = task_recipes.test_source(package, broker, f"{package}.apps.{module}")
+        test = task_recipes.test_source(package, broker, f"{package}.apps.{module}", layout)
         entrypoints = task_recipes.entrypoints(broker)
         commands = task_recipes.processes(package, broker) if broker.worker else {}
     _new(changes, handler, example, installed=installed)

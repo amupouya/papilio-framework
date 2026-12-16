@@ -219,3 +219,25 @@ def test_doctor_checks_http_pool_options(tmp_path: Path, name: str, field: str, 
     config.write_text(f"{name}:\n  {field}: {bad}\n")
     assert any(f"{name}.{field}" in issue for issue in doctor(root))
     assert not plan_add(root, recipe)
+
+
+@pytest.mark.parametrize("layout", Layout)
+@pytest.mark.parametrize("broker", ["memory", "redis-list"])
+def test_celery_shares_the_health_contract(tmp_path: Path, layout: Layout, broker: str) -> None:
+    root = create_project("orders", tmp_path / "demo", layout)
+    base = root / "src/orders"
+    runtime = base / "platform/integrations/celery_runtime.py"
+    assert not runtime.exists()
+    recipe = select("tasks", ["celery"], broker)
+    apply_changes(root, plan_add(root, recipe))
+    handler = "health/celery.py" if layout is Layout.MODULAR else "celery/health.py"
+    source = (base / "apps" / handler).read_text()
+    assert "FromDishka[HealthReader]" in source
+    assert runtime.is_file()
+    assert not doctor(root)
+    assert not plan_add(root, recipe)
+    runtime.unlink()
+    assert any("celery_runtime.py" in issue for issue in doctor(root))
+    apply_changes(root, plan_add(root, recipe))
+    assert runtime.exists()
+    assert not doctor(root)

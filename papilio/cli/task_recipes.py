@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from importlib.resources import files
 from string import Template
 
+from .layouts import Layout
+
 ENGINES = {"taskiq": "Taskiq", "faststream": "FastStream", "celery": "Celery"}
 REDIS = "redis://127.0.0.1:6379/0"
 RABBIT = "amqp://guest:guest@127.0.0.1:5672/"
@@ -197,9 +199,19 @@ def processes(package: str, broker: Broker) -> dict[str, str]:
     return commands
 
 
-def test_source(package: str, broker: Broker, feature: str) -> str:
+def _health_module(layout: str, template: str) -> str:
+    paths = Layout(layout).feature_paths("health")
+    return paths[template].removesuffix(".py").replace("/", ".")
+
+
+def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
     if broker.key == "celery-memory":
-        return _template("test-celery").substitute(feature=feature, package=package) + "\n"
+        module = _health_module(layout, "providers.py")
+        providers = f"{package}.apps.{module}"
+        test = _template("test-celery").substitute(
+            feature=feature, package=package, providers=providers
+        )
+        return test + "\n"
     if broker.key == "taskiq-memory":
         return _template("test-memory").substitute(feature=feature, package=package) + "\n"
     arguments = "" if broker.url is None else f'url=SecretStr("{broker.url}")'
@@ -215,7 +227,17 @@ def test_source(package: str, broker: Broker, feature: str) -> str:
     return source.rstrip() + "\n"
 
 
-def handler(broker: Broker) -> str:
+def runtime_source() -> str:
+    return _template("celery-runtime").substitute() + "\n"
+
+
+def handler(broker: Broker, package: str, layout: str) -> str:
+    if broker.engine == "celery":
+        contract = _health_module(layout, "contracts/services.py")
+        source = _template("celery-handler").substitute(
+            module=broker.module, prefix=broker.prefix, package=package, contract=contract
+        )
+        return source + "\n"
     options = {
         "rabbit": 'queue="health.probe"',
         "kafka": 'group_id="health"',

@@ -1,8 +1,13 @@
+from dishka import FromDishka
 from $module import ${prefix}Router
+
+from $package.apps.$contract import HealthReader
+from $package.platform.integrations.celery_runtime import async_task
 
 router = ${prefix}Router()
 
 
 @router.task()
-def ping() -> str:
-    return "ok"
+@async_task
+async def ping(reader: FromDishka[HealthReader]) -> str:
+    return reader.read().status
