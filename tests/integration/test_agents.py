@@ -80,6 +80,24 @@ def test_single_entry(tmp_path: Path, profile: Path, name: str, entry: str) -> N
     assert_files(target, profile, {entry})
 
 
+@pytest.mark.parametrize("layout", list(Layout))
+def test_all_clients_share_one_set_of_project_guides(
+    tmp_path: Path, profile: Path, layout: Layout
+) -> None:
+    target = tmp_path / "orders"
+    options = [arg for agent in ENTRIES for arg in ("--agent", agent)]
+    new(target, "--layout", layout, *options)
+    assert_files(target, profile, set(ENTRIES.values()), layout)
+    for entry in set(ENTRIES.values()):
+        body = (target / entry).read_text(encoding="utf-8")
+        for topic in TOPICS:
+            relative = GUIDES / topic
+            assert f"`{relative.as_posix()}`" in body
+            assert (target / relative).is_file()
+    assert not (target / ".papilio").exists()
+    assert not (target / ".agents").exists()
+
+
 def test_environment_and_repeated_flags(
     tmp_path: Path, profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

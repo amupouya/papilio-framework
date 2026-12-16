@@ -41,8 +41,9 @@ providers and is shared by the web and operator commands.
 
 Keep each feature next to the others under `apps/`. Put transport declarations
 in `api/`, protocols in `contracts/`, domain data in `domain/`, operations
-in `services/` and feature registrations in `providers.py`. Add `infra/`
-and `tasks/` to features that have infrastructure and background work.
+in `services/` and feature registrations in `providers.py`. Add storage and
+worker modules only for integrations the feature uses. The generated README
+links to the health route, service, provider and CLI for the selected layout.
 
 ## Configure and run
 
@@ -179,7 +180,7 @@ default, generation ignores the standards directory.
 | --- | --- | --- |
 | `codex` | `AGENTS.md` | [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md) reads one file per directory. Resolve a root `AGENTS.override.md` first. |
 | `generic` | `AGENTS.md` | For tools that read this project convention. Check the client's settings. |
-| `claude` | `CLAUDE.md` | [Claude Code](https://code.claude.com/docs/en/memory) loads project memory alongside applicable user and directory instructions. |
+| `claude` | `CLAUDE.md` | [Claude Code](https://code.claude.com/docs/en/memory) loads this directly. Some versions also support an `AGENTS.md` fallback when Claude-specific instructions are absent. |
 | `gemini` | `GEMINI.md` | [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) uses this default context filename. Workspace trust and custom names affect discovery. |
 | `copilot` | `.github/copilot-instructions.md` | [Copilot repository instructions](https://docs.github.com/en/copilot/reference/custom-instructions-support) cover GitHub.com chat. Some clients also read agent files. |
 | `cursor` | `AGENTS.md` | [Cursor's current rules documentation](https://docs.grok.com/build/agents-window/rules) covers Grok Build's Agents Window and Terminal UI. No duplicate MDC rule is needed. |
@@ -190,6 +191,24 @@ that already reads your root `AGENTS.md` can use that file alone. Selecting
 `copilot` as well creates a separate repository-wide entry for surfaces
 that need it. Clients that load both may see the same instructions twice.
 Review existing native rules and local overrides before enabling a client.
+
+Open the generated project root in the client. Start a fresh session after
+installing instructions. Paths inside each entry start at the project root,
+including those in `.github/copilot-instructions.md`. A typical local profile
+routes tasks to shared files in `docs/engineering/papilio/guides/`.
+
+| Guide | When to open it |
+| --- | --- |
+| `review.md` | Choose CLI commands, inspect installed APIs, navigate code and verify changes. |
+| `execution.md` | Check HTTP validation, dependency injection, runtime utilities, streaming and workers. |
+| `data.md` | Check models, repositories, pagination, transactions and cache behavior. |
+
+To check discovery, ask the client to preview adding a feature without
+writing files, identify the installed import for blocking I/O and show
+which files and commands it consulted. Compare its answer with
+`papilio add app billing --dry-run` and the application's Python environment.
+The framework CLI, [optional development tools](#install-optional-development-tools)
+and application dependencies have separate installations.
 
 ### Existing projects and updates
 
