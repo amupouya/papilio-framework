@@ -122,24 +122,34 @@ as `apps/api` and `apps/services`. MVC adds `apps/controllers`, `apps/models`
 and `apps/views`. Each generated starter contains the same health service,
 a discovered route, a Dishka provider and a feature CLI command.
 
-From a generated project, select group options:
+From a generated project, inspect the available capabilities and preview
+only what the feature requires.
 
 ```bash
 papilio list
 papilio list tools
-papilio add tools numeric
-papilio add tools all
+papilio add tools numeric --dry-run
 papilio add redis --dry-run
-papilio add redis
-python -m pip install -e .
-papilio doctor
 ```
 
 The catalog shows which features are bundled, which register a package
 dependency, and which also add project wiring. Discovery and other
 dependency-free tools are included in Papilio Tools. Optional tool extras
-are merged with the project's existing Tools dependency. `tools all`
-selects every optional Tools extra.
+are merged with the project's existing Tools dependency. Omit `--dry-run`
+to apply the selected change. Reinstall changed dependencies with
+`python -m pip install -e .` and verify the configuration with `papilio doctor`.
+
+| Inspect | When to use it |
+| --- | --- |
+| `papilio list tools` | Discovery, settings, mapping, validation, sequence processing and bounded work. Basic process pools and Wings object queries ship in the base package. Select `process` for `process.isolated`, `wings` for compatible integer buffer acceleration or `numeric` for typed numeric arrays. |
+| `papilio list redis` | Native data structures, coordination and counters. Use the client recipe for application wiring and `models` for typed JSON. |
+| `papilio list cache` | Cache derived values locally or across workers. See [application caching](#add-caching-to-a-project) for the recipe and backend selection. |
+| `papilio list graph` | Use `algo` for in-memory graph and tree analysis or a Neo4j integration for persistent relationships. |
+| `papilio list vector` | Select Chroma or Qdrant for similarity retrieval. Add `dishka` alongside that backend for collection providers. |
+
+For example, `papilio add graph algo --dry-run` and
+`papilio add vector qdrant dishka --dry-run` preview dependencies only.
+The application still owns client lifetime and backend configuration.
 
 The Redis recipe adds both active and sample settings, a native
 `ClientProvider` integration and an integration test. It preserves any
@@ -200,8 +210,8 @@ routes tasks to shared files in `docs/engineering/papilio/guides/`.
 | Guide | When to open it |
 | --- | --- |
 | `review.md` | Choose CLI commands, inspect installed APIs, navigate code and verify changes. |
-| `execution.md` | Check HTTP validation, dependency injection, runtime utilities, streaming and workers. |
-| `data.md` | Check models, repositories, pagination, transactions and cache behavior. |
+| `execution.md` | Choose Papilio Tools modules and check HTTP validation, DI, streaming and workers. |
+| `data.md` | Check repositories, pagination, transactions, cache, Redis, graph and vector operations. |
 
 To check discovery, ask the client to preview adding a feature without
 writing files, identify the installed import for blocking I/O and show
