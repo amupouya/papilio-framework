@@ -40,10 +40,14 @@ def create_project(
         raise FileExistsError(f"Project path already exists: {target}")
     instructions = agent_files(target, layout, agents)
     sources = files("papilio").joinpath("_templates")
-    service = layout.feature_paths("health")["services/read.py"]
-    service = service.removesuffix(".py").replace("/", ".")
+    paths = layout.feature_paths("health")
+    service = paths["services/read.py"].removesuffix(".py").replace("/", ".")
     values = {
         "health_service": f"{package}.apps.{service}",
+        "health_route_path": paths["api/public.py"],
+        "health_read_path": paths["services/read.py"],
+        "health_provider_path": paths["providers.py"],
+        "health_cli_path": paths["cli.py"],
         "project": slug,
         "package": package,
         "layout": layout.value,

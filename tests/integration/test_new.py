@@ -70,6 +70,11 @@ def test_new_places_feature_files_in_selected_architecture(
     assert (apps / provider).is_file()
     assert (apps / "views" / "health.py").exists() == (layout == "mvc")
     assert f"api: {section}" in (target / "config.yml").read_text()
+    readme = (target / "README.md").read_text()
+    assert f"`{layout}`" in readme
+    assert f"(src/demo/apps/{route})" in readme
+    assert f"(src/demo/apps/{provider})" in readme
+    assert "papilio add app billing --dry-run" in readme
 
 
 def test_new_rolls_back_its_own_files_after_a_late_collision(
