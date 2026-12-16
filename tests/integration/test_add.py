@@ -35,6 +35,35 @@ def test_rich_list_shows_bundled_tools_and_installable_extras() -> None:
     assert "numeric" in result.output and "dependency" in result.output
 
 
+@pytest.mark.parametrize(
+    ("group", "examples"),
+    [
+        (
+            "tools",
+            (
+                "thread.run",
+                "papilio_tools.asyncio",
+                "process.isolated",
+                "wings.query",
+                "numeric.array",
+            ),
+        ),
+        ("redis", ("Client", "JsonCodec")),
+        ("cache", ("RedisCache", "CacheProvider")),
+        ("graph", ("in-memory", "Neo4j")),
+        ("vector", ("Chroma", "Qdrant")),
+    ],
+)
+def test_list_explains_when_to_select_each_integration(
+    group: str, examples: tuple[str, ...]
+) -> None:
+    result = CliRunner().invoke(main, ["list", group], terminal_width=200)
+    assert result.exit_code == 0, result.output
+    assert f"papilio-{group} extra" not in result.output
+    for example in examples:
+        assert example in result.output
+
+
 def test_add_redis_previews_and_preserves_existing_config(project: Path) -> None:
     runner = CliRunner()
     active = project / "config.yml"

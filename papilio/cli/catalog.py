@@ -14,36 +14,68 @@ class Capability:
 
 
 def _extras(
-    group: str, package: str, version: str, options: tuple[str, ...]
+    group: str, package: str, version: str, options: tuple[str, ...] | dict[str, str]
 ) -> tuple[Capability, ...]:
+    if isinstance(options, tuple):
+        options = dict.fromkeys(options, f"{package} extra")
     return tuple(
-        Capability(group, extra, f"{package}[{extra}]{version}", f"{package} extra")
-        for extra in options
+        Capability(group, extra, f"{package}[{extra}]{version}", description)
+        for extra, description in options.items()
     )
 
 
 _TOOLS = "papilio-tools>=0.4.0,<0.5"
 CATALOG = (
-    Capability("tools", "discovery", _TOOLS, "Discover declarations during startup.", "bundled"),
-    Capability("tools", "thread", _TOOLS, "Run synchronous work in threads.", "bundled"),
-    Capability("tools", "mapper", _TOOLS, "Map data to typed objects.", "bundled"),
-    Capability("tools", "seq", _TOOLS, "Use sequence helpers.", "bundled"),
-    Capability("tools", "validators", _TOOLS, "Check values and validate batches.", "bundled"),
+    Capability(
+        "tools", "discovery", _TOOLS, "Find files, modules and providers at startup.", "bundled"
+    ),
+    Capability(
+        "tools",
+        "thread",
+        _TOOLS,
+        "Blocking I/O via thread.run from papilio_tools.asyncio.",
+        "bundled",
+    ),
+    Capability(
+        "tools", "mapper", _TOOLS, "Prepare reusable conversions with mapper.to.", "bundled"
+    ),
+    Capability("tools", "seq", _TOOLS, "Chunk, deduplicate or window lazy iterables.", "bundled"),
+    Capability(
+        "tools",
+        "validators",
+        _TOOLS,
+        "Validate values and match rows to requested keys.",
+        "bundled",
+    ),
     Capability(
         "tools",
         "settings",
         "papilio-tools[settings-dishka,settings-yaml]>=0.4.0,<0.5",
         "Typed settings, YAML and Dishka.",
     ),
-    *_extras("tools", "papilio-tools", ">=0.4.0,<0.5", ("process", "numeric", "wings")),
+    *_extras(
+        "tools",
+        "papilio-tools",
+        ">=0.4.0,<0.5",
+        {
+            "process": "Add process.isolated for abrupt cancellation. Basic pools are bundled.",
+            "numeric": "Use numeric.array for typed buffers and native math.",
+            "wings": "Accelerate 64-bit integer buffers. Basic wings.query is bundled.",
+        },
+    ),
     Capability(
         "redis",
         "client",
         "papilio-redis[dishka]>=0.1.0,<0.2",
-        "Redis or Valkey settings and an app-scoped client.",
+        "Wire an app-scoped Client for Redis or Valkey stores and coordination.",
         "recipe",
     ),
-    *_extras("redis", "papilio-redis", ">=0.1.0,<0.2", ("models",)),
+    *_extras(
+        "redis",
+        "papilio-redis",
+        ">=0.1.0,<0.2",
+        {"models": "Add Pydantic support for store.JsonCodec and store.Json."},
+    ),
     Capability("api", "fastapi", "papilio-api[fastapi-dishka]>=0.1.4,<0.2", "FastAPI with Dishka."),
     Capability(
         "api", "litestar", "papilio-api[litestar-dishka]>=0.1.4,<0.2", "Litestar with Dishka."
@@ -83,20 +115,20 @@ CATALOG = (
         "cache",
         "app",
         "papilio-cache[dishka,memory]>=0.1.1,<0.2",
-        "Configure the application cache and its decorators.",
+        "Wire cache decorators with a memory backend. Add redis for shared caching.",
         "recipe",
     ),
     *_extras(
         "cache",
         "papilio-cache",
         ">=0.1.0,<0.2",
-        (
-            "memory",
-            "redis",
-            "redis-json",
-            "layered",
-            "dishka",
-        ),
+        {
+            "memory": "Cache values or memoize calls within one process.",
+            "redis": "Share entries across workers with RedisCache.",
+            "redis-json": "Encode typed values with the Redis JSON codec.",
+            "layered": "Keep a bounded local tier over shared Redis.",
+            "dishka": "Register an existing backend through CacheProvider.",
+        },
     ),
     Capability(
         "search",
@@ -111,9 +143,26 @@ CATALOG = (
         "Typesense with Dishka.",
     ),
     *_extras("search", "papilio-search", ">=0.1.2,<0.2", ("elasticsearch-discovery",)),
-    *_extras("vector", "papilio-vector", ">=0.1.0,<0.2", ("chroma", "qdrant", "dishka")),
     *_extras(
-        "graph", "papilio-graph", ">=0.1.1,<0.2", ("algo", "neo4j", "neo4j-dishka", "neo4j-spatial")
+        "vector",
+        "papilio-vector",
+        ">=0.1.0,<0.2",
+        {
+            "chroma": "Query Chroma records with embeddings and metadata filters.",
+            "qdrant": "Query Qdrant points, named vectors and hybrid rankings.",
+            "dishka": "Inject collections alongside the selected vector backend.",
+        },
+    ),
+    *_extras(
+        "graph",
+        "papilio-graph",
+        ">=0.1.1,<0.2",
+        {
+            "algo": "Run in-memory graph and tree algorithms without a database.",
+            "neo4j": "Persist nodes and relationships and traverse paths in Neo4j.",
+            "neo4j-dishka": "Manage a Neo4j connection through Dishka.",
+            "neo4j-spatial": "Use Neo4j spatial properties with Shapely.",
+        },
     ),
     *_extras(
         "security",
