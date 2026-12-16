@@ -327,6 +327,42 @@ and name in a separate directory. Apply the intended recipes there, including
 CLI, settings and tests with your existing features. The CLI rejects older
 layouts without the integration registry.
 
+### Size client pools
+
+After `papilio add integration aiohttp httpx`, inject `ClientSession` or
+`AsyncClient` into the service that makes outbound calls. Each client owns
+its own pool. Reuse it across requests and close individual streaming
+responses promptly. The app closes the clients at shutdown.
+
+```yaml
+aiohttp:
+  timeout: 10
+  connect_timeout: 2
+  limit: 40
+  limit_per_host: 10
+  keepalive_timeout: 15
+httpx:
+  timeout: 10
+  connect_timeout: 3
+  pool_timeout: 2
+  max_connections: 40
+  max_keepalive_connections: 10
+  keepalive_expiry: 5
+```
+
+All durations are in seconds. In [aiohttp](https://docs.aiohttp.org/en/stable/client_reference.html#aiohttp.ClientTimeout),
+`timeout` covers the whole request and `connect_timeout` includes waiting
+for a free connection. A zero connector limit removes that cap. With
+[HTTPX](https://www.python-httpx.org/advanced/timeouts/), `timeout` supplies
+the default for each phase. `pool_timeout` bounds only the wait for an
+available connection. The keep-alive options control idle connection reuse.
+
+Each process owns its pools. Four web workers with an HTTPX limit of 40
+can together use 160 connections to a single upstream. Include task workers
+and replicas when sizing against an upstream budget. Run `papilio doctor`
+to check the YAML. Environment overrides use the same fields, for example
+`PAPILIO_HTTPX__POOL_TIMEOUT=2`.
+
 ## Run background work
 
 Choose one transport per engine. Inspect the available combinations with
@@ -350,6 +386,59 @@ Only `web` starts by default. External transports add worker names to the
 Procfile. Start `taskiq-beat` or `celery-beat` separately when schedules are
 needed. The in-memory Taskiq runner and eager Celery example run in process.
 Use an external broker for work crossing process boundaries.
+
+### Use async services in a Celery task
+
+Run `papilio add tasks celery --broker redis`, reinstall the project and run
+`orders run celery`. The generated health task calls the same service as the
+web route. In the feature's Celery module, keep the generated router and
+place `@async_task` immediately below `@router.task()`.
+
+```python
+from dishka import FromDishka
+
+from orders.apps.health.contracts.services import HealthReader
+from orders.platform.integrations.celery_runtime import async_task
+
+
+@router.task()
+@async_task
+async def ping(reader: FromDishka[HealthReader]) -> str:
+    return reader.read().status
+```
+
+Publish only the business arguments. Dishka resolves the annotated
+dependencies in the worker. Plain synchronous tasks can use `@router.task()`
+alone. Keep blocking code and Celery's thread-local request operations in
+synchronous tasks. For async handlers, the worker waits for the coroutine's
+result and propagates its exceptions to Celery.
+
+The first async task starts an AnyIO event loop in a dedicated thread in
+that worker process. Subsequent tasks reuse the application container,
+including HTTP clients, Redis and the DB engine. Each task gets a fresh
+request scope, including its own DB session, with cleanup on success and
+failure. Normal worker shutdown closes the container and stops the loop.
+The eager example owns its own loop until the producer app closes. Eager
+calls block the calling thread. Prefer an external worker for a web app.
+
+For external brokers, size Celery's connection and producer pools separately
+from your web, database and Redis client pools.
+
+```yaml
+celery:
+  url: redis://127.0.0.1:6379/0
+  broker_pool_limit: 10
+  broker_pool_acquire_timeout: 2
+```
+
+The default limit is 10. A zero limit disables pooling. The wait for a free
+slot is unbounded by default. Set an acquisition timeout in seconds to
+bound that wait. Worker concurrency is configured separately.
+
+If the project already uses 0.4.0 adapters, generate the same recipes in
+a fresh project and merge the manifest, adapters, worker, handler and tests.
+Reapplying a recipe preserves existing files and YAML values. Check the
+generated Celery runtime and its AnyIO requirement together.
 
 ## Limit HTTP requests
 

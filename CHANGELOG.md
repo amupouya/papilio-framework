@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Configure aiohttp and HTTPX pool limits, idle connection reuse and timeouts.
+  Check the selected values with `papilio doctor`.
+- Inject async services into Celery tasks with `@async_task`. Reuse clients
+  within each worker process and release request resources after every task.
+- Configure Celery broker pool size and acquisition timeout independently.
+  Existing generated projects can merge the updated recipes from a fresh starter.
+
 ## 0.4.0
 
 Upgrade with `python -m pip install --upgrade papilio-framework`. Run

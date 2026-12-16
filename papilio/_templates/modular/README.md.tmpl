@@ -56,6 +56,18 @@ use `$project run bot` for polling. For verified webhooks, build the
 dispatcher once and call `await dispatcher.feed_raw_update(bot, body)`.
 Handle returned API methods. Keep credentials out of configuration files.
 
+## Connection pools and workers
+
+Set `aiohttp.limit` and `aiohttp.limit_per_host` to cap outbound calls.
+For HTTPX use `httpx.max_connections` and `httpx.pool_timeout` in seconds.
+Each process owns its pools. Reuse injected clients across requests.
+
+For Celery with an external broker, set `celery.broker_pool_limit` and
+`celery.broker_pool_acquire_timeout` independently. Follow the generated
+health task to inject `FromDishka` services into an async handler using
+`@async_task` below `@router.task()`. The worker shares application clients
+and opens a separate request scope for each task.
+
 ## Configuration and tests
 
 The generated `config.yml` is local. For a fresh clone, copy

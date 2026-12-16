@@ -35,6 +35,13 @@ Check `papilio list tasks` and preview a matching worker, for example
 `papilio add tasks taskiq --broker redis --dry-run`. Use a native feature
 router and run the worker separately. Memory transports are process-local.
 
+In generated Celery workers, check the health handler and the installed
+`celery_runtime.py`. For async dependencies use `@router.task()` above
+`@async_task` and annotate injected services with `FromDishka`. Keep task
+arguments serializable. Reuse the worker loop, allow failures to propagate
+and keep request resources local to one invocation. Verify cleanup on
+exceptions and shutdown. Synchronous tasks keep their native decorator.
+
 ## HTTP and injection
 
 Follow the generated health route and check the installed adapter. For FastAPI,
@@ -55,7 +62,10 @@ Test both an allowed request and a denied one through the registered route.
 Check `papilio list integration` and the selected providers in
 `platform/installed.py`. Customize the individual adapters. Inject an existing
 aiohttp session, HTTPX client or gRPC channel. Choose one suitable client for
-the protocol. For HTTP quotas, preview `papilio add ratelimit` for local state
+the protocol. Size pools per process and account for replicas. Bound HTTPX
+pool waits with `pool_timeout`. In aiohttp, `connect_timeout` also covers
+the queue. Size Celery's broker pool and its acquisition timeout independently.
+For HTTP quotas, preview `papilio add ratelimit` for local state
 or `papilio add ratelimit redis` for a shared quota. Check the trusted client
 address and test 429 responses across the intended workers.
 
