@@ -31,6 +31,9 @@ The base package includes `process.pool` and `await process.run(pool, fn, arg)`.
 Reuse the pool and pass importable functions and picklable values. The
 `process` extra enables `process.isolated` when abrupt cancellation is safe.
 For durable jobs, inspect the existing Papilio Tasks integration and broker.
+Check `papilio list tasks` and preview a matching worker, for example
+`papilio add tasks taskiq --broker redis --dry-run`. Use a native feature
+router and run the worker separately. Memory transports are process-local.
 
 ## HTTP and injection
 
@@ -46,6 +49,21 @@ versus explicit null on PATCH and keep false, zero and empty values distinct.
 Check real status codes, error locations and the established response shape.
 Bound collections. Return the actual created or updated object where promised.
 Test both an allowed request and a denied one through the registered route.
+
+## Optional clients and quotas
+
+Check `papilio list integration` and the selected providers in
+`platform/installed.py`. Customize the individual adapters. Inject an existing
+aiohttp session, HTTPX client or gRPC channel. Choose one suitable client for
+the protocol. For HTTP quotas, preview `papilio add ratelimit` for local state
+or `papilio add ratelimit redis` for a shared quota. Check the trusted client
+address and test 429 responses across the intended workers.
+
+For aiogram, inject `Bot` for one configured token or `BotFactory` for
+runtime tokens. Authorize the tenant and platform before resolving secrets.
+Keep secrets out of logs, fixtures and generated files. Use one poller per
+Telegram token or authenticate incoming webhooks. Verify Bale methods and
+update formats independently. Test with synthetic updates and no network.
 
 ## Scope and wiring
 

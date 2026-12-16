@@ -10,8 +10,9 @@
 
 ## اولین برنامه را اجرا کن
 
-قالب پیش‌فرض با پایتون ۳.۱۳ یا ۳.۱۴، FastAPI، SQLAlchemy همراه SQLite و
-Dishka اجرا می‌شود. فریمورک را از PyPI نصب کن تا فرمان `papilio` در دسترس باشد.
+قالب پایه با پایتون ۳.۱۳ یا ۳.۱۴، FastAPI و Dishka اجرا می‌شود.
+با `papilio add db` می‌توانی SQLAlchemy و SQLite را اضافه کنی.
+دستورهای integration در این شاخه مربوط به نسخهٔ در حال توسعه‌اند.
 
 ```bash
 python -m pip install papilio-framework
@@ -47,16 +48,16 @@ $ curl -sS http://127.0.0.1:8000/health
 
 ```bash
 papilio add app billing
-papilio list
-papilio add redis --dry-run
-papilio add search typesense
+papilio list integration
+papilio add integration aiohttp grpc aiogram --dry-run
+papilio add cache redis
 papilio check --app billing
 ```
 
-`papilio list` قابلیت‌های آماده، وابستگی‌های انتخابی و recipeها را نشان می‌دهد.
-recipe ردیس علاوه بر وابستگی، تنظیمات و اتصال Dishka را هم اضافه می‌کند.
-گزینه‌ای مثل Typesense وابستگی را ثبت می‌کند و اتصال را با API بومی آن انجام
-می‌دهی. [اضافه کردن پکیج و integration](docs/README.md#select-a-layout-and-add-capabilities)
+با `papilio list integration` اتصال‌های آماده را ببین. کش اشتراکی، کلاینت Redis
+و تنظیمات را با یک فرمان اضافه می‌کند. پس از تغییر وابستگی‌ها
+`python -m pip install -e .` را اجرا کن.
+[راهنمای اتصال ابزارها](docs/README.md#select-a-layout-and-add-capabilities)
 
 ## ابزارهای اکوسیستم
 

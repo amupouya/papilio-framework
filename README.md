@@ -10,8 +10,9 @@
 
 ## Run your first app
 
-The default starter uses Python 3.13 or 3.14, FastAPI, SQLAlchemy with SQLite,
-and Dishka. Install the framework from PyPI to get the `papilio` command.
+The starter uses Python 3.13 or 3.14, FastAPI and Dishka.
+Add SQLAlchemy with SQLite using `papilio add db`. The integration commands
+on this branch describe the upcoming release.
 
 ```bash
 python -m pip install papilio-framework
@@ -47,16 +48,16 @@ tests have their own directories. [Project layouts](docs/README.md#select-a-layo
 
 ```bash
 papilio add app billing
-papilio list
-papilio add redis --dry-run
-papilio add search typesense
+papilio list integration
+papilio add integration aiohttp grpc aiogram --dry-run
+papilio add cache redis
 papilio check --app billing
 ```
 
-`papilio list` shows bundled capabilities, dependency options and recipes.
-Redis has a recipe that adds settings and Dishka wiring. A dependency option,
-such as Typesense, records the dependency for you to connect using its native
-API. [Add packages and integrations](docs/README.md#select-a-layout-and-add-capabilities)
+Use `papilio list integration` to find adapters. The shared cache recipe
+adds the Redis client and configuration in the same step. Reinstall with
+`python -m pip install -e .` after dependency changes.
+[Add packages and integrations](docs/README.md#select-a-layout-and-add-capabilities)
 
 ## Explore the ecosystem
 

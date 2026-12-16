@@ -18,6 +18,8 @@ orders/
 │   ├── platform/
 │   │   ├── config.py
 │   │   ├── discovery.py
+│   │   ├── installed.py
+│   │   ├── integrations/
 │   │   ├── providers.py
 │   │   └── web.py
 │   └── apps/health/
@@ -74,7 +76,7 @@ Additional process commands go in that file and can be named on the command
 line or included in `run.processes`. This is also where an installed worker
 or scheduler can use its own native CLI.
 
-The `db` section defaults to local SQLite. Set `db: null` to disable the
+Run `papilio add db` to generate the `db` section with local SQLite. Set `db: null` to disable the
 database provider. To connect a different SQLAlchemy backend, install its
 async driver and provide the matching URL. Pool settings are optional.
 The selected driver and pool supply defaults for values you leave out.
@@ -147,9 +149,8 @@ to apply the selected change. Reinstall changed dependencies with
 | `papilio list graph` | Use `algo` for in-memory graph and tree analysis or a Neo4j integration for persistent relationships. |
 | `papilio list vector` | Select Chroma or Qdrant for similarity retrieval. Add `dishka` alongside that backend for collection providers. |
 
-For example, `papilio add graph algo --dry-run` and
-`papilio add vector qdrant dishka --dry-run` preview dependencies only.
-The application still owns client lifetime and backend configuration.
+`papilio add graph algo --dry-run` previews a dependency.
+`papilio add vector qdrant --dry-run` also previews the client wiring.
 
 The Redis recipe adds both active and sample settings, a native
 `ClientProvider` integration and an integration test. It preserves any
@@ -283,6 +284,148 @@ code and resetting platform files leave the snapshot alone. Review the
 generated text and check actual client behavior separately. Creating the
 files cannot guarantee that an agent reads the guides or follows every rule.
 
+## Choose integrations
+
+Start with `papilio list integration`. For example, an app that calls an
+upstream service, accepts bot updates and shares an HTTP quota can run
+
+```bash
+papilio add integration aiohttp aiogram --dry-run
+papilio add integration aiohttp aiogram
+papilio add ratelimit redis
+python -m pip install --group test -e .
+papilio doctor
+python -m pytest
+```
+
+Each recipe registers its dependencies and adds missing configuration sections.
+The CLI preserves existing values, including `null`. Change an existing backend
+in `config.yml` explicitly. Run `papilio add integration all --dry-run` to see
+one default for every adapter. Omit the flag to install the full set of
+recipes. Backend alternatives and package-only extras remain separate choices.
+
+| Command | What the application gets |
+| --- | --- |
+| `papilio add db` | SQLAlchemy sessions via Papilio DB with a local SQLite URL. |
+| `papilio add integration aiohttp httpx grpc` | App-scoped `aiohttp.ClientSession`, `httpx.AsyncClient` and `grpc.aio.Channel`. Pass the channel to a generated stub. TLS is on by default. |
+| `papilio add integration elasticsearch typesense` | Native search providers. Supply the Typesense key through `PAPILIO_TYPESENSE__API_KEY`. |
+| `papilio add integration neo4j qdrant chroma` | A graph connection and async vector clients. Qdrant uses memory until a URL is configured. |
+| `papilio add cache layered` | A local cache over the app's Redis client. |
+| `papilio add ratelimit` | A process-local HTTP quota. |
+| `papilio add aiogram` | A bot factory, a sample `/ping` handler and an optional polling process. |
+| `papilio add tasks all` | Taskiq and Celery in memory, plus FastStream with RabbitMQ. |
+
+`pyproject.toml` records the selection under `tool.papilio.integrations`.
+The CLI maintains `platform/installed.py`. Customize the individual adapters
+in `platform/integrations/`, declare feature handlers under `apps/` and keep
+process entrypoints under `cli/`. Repeating a recipe preserves local edits
+to its adapter. A conflicting new file or edited registry stops the update.
+
+For a 0.3.0 or earlier starter, generate a fresh project with the same layout
+and name in a separate directory. Apply the intended recipes there, including
+`papilio add db` if needed. Review and merge the manifest, platform wiring,
+CLI, settings and tests with your existing features. The CLI rejects older
+layouts without the integration registry.
+
+## Run background work
+
+Choose one transport per engine. Inspect the available combinations with
+`papilio list tasks`. For example, in a fresh project with a reachable Redis
+server, run
+
+```bash
+papilio add tasks taskiq --broker redis
+python -m pip install -e .
+orders run web taskiq
+```
+
+`papilio add tasks faststream --broker kafka` and
+`papilio add tasks celery --broker rabbit` add independent engines. Set their
+connection details separately. Task broker URLs are independent of `redis.url`.
+Check the generated health handlers in the `taskiq`, `stream` and `celery`
+sections. Each exports a native `router`. Startup discovers the handlers and
+the provider exposes the corresponding producer or app.
+
+Only `web` starts by default. External transports add worker names to the
+Procfile. Start `taskiq-beat` or `celery-beat` separately when schedules are
+needed. The in-memory Taskiq runner and eager Celery example run in process.
+Use an external broker for work crossing process boundaries.
+
+## Limit HTTP requests
+
+`papilio add ratelimit` installs the Papilio API memory middleware.
+`papilio add ratelimit redis` also installs the Redis client and selects
+shared quotas on first setup. For an existing memory configuration, change
+`ratelimit.backend` to `redis` after adding the recipe.
+
+```yaml
+ratelimit:
+  backend: redis
+  quota: 60/minute
+  prefix: orders-production
+```
+
+The fixed quota covers every HTTP route, including health checks, by client
+address. Verify the trusted proxy configuration before relying on that
+address. Use a distinct prefix per deployment sharing Redis. Set
+`ratelimit: null` to disable the global quota. For a route-specific or
+account-based policy, use the native Papilio API `RateLimit` with a trusted
+identity at the route boundary. Outbound bot traffic has separate limits.
+
+## Use bots with or without a configured token
+
+`papilio add aiogram` needs no token. No bot process, webhook registration or
+credential storage starts automatically. Pick the credential owner first.
+
+- For one bot, load `PAPILIO_AIOGRAM__TOKEN` from the process secret store.
+  Select `telegram` (default) or `bale` with `PAPILIO_AIOGRAM__PLATFORM`.
+  Inject `aiogram.Bot` for outbound calls or run `orders run bot` for polling.
+  The application closes the injected session. Run one poller per token.
+- For tenant-owned bots, inject `BotFactory`. Resolve the authorized tenant's
+  platform and token through the application's credential service. A database
+  can hold a secret reference or an encrypted credential. Keep decryption and
+  rotation in that service. The factory has no bot registry or database schema.
+- For a compatible private API, configure a trusted HTTPS
+  `aiogram.custom_api_base` and select `custom`. Keep the server address under
+  deployment control. Never derive it from a webhook body or a user's URL.
+
+```python
+from pydantic import SecretStr
+
+from orders.platform.integrations.aiogram import BotFactory, Platform
+
+
+async def notify(bots: BotFactory, token: SecretStr, platform: Platform, chat_id: int) -> None:
+    async with bots.create(token, platform=platform) as bot:
+        await bot.send_message(chat_id, "Order shipped")
+```
+
+For webhooks, build a dispatcher once at startup with `build_dispatcher()`.
+Authenticate the request using the chosen platform's supported mechanism,
+select the authorized bot from a server-side mapping, then dispatch the
+validated payload. The sample handler returns a method for the caller to send.
+
+```python
+from typing import Any
+
+from aiogram import Bot, Dispatcher
+from aiogram.methods import TelegramMethod
+
+
+async def handle_update(dispatcher: Dispatcher, bot: Bot, body: dict[str, Any]) -> None:
+    result = await dispatcher.feed_raw_update(bot, body)
+    if isinstance(result, TelegramMethod):
+        await bot(result)
+```
+
+Keep bot tokens out of URLs you expose, logs, test fixtures and committed
+configuration. Use either [polling](https://docs.aiogram.dev/en/latest/dispatcher/long_polling.html)
+or [webhooks](https://docs.aiogram.dev/en/latest/dispatcher/webhook.html)
+for the same Telegram bot. The Bale preset uses [Bale's API](https://docs.bale.ai/)
+through [aiogram's custom server support](https://docs.aiogram.dev/en/latest/api/session/custom_server.html).
+Check token format, update schemas and the specific methods on the target
+service before deployment. The generated tests dispatch synthetic updates offline.
+
 ## Add caching to a project
 
 ```bash
@@ -294,22 +437,16 @@ The recipe adds an application-scoped backend and binds it for web requests
 and CLI commands. Memory caching works without installing Redis. The recipe
 preserves existing settings and leaves your application code intact.
 
-Before adding cache to a 0.1.x starter for the first time, compare `platform/config.py`,
-`platform/discovery.py`, `platform/web.py` and `cli/scope.py` with a fresh
-project of the same layout. Merge any missing cache hooks before running
-`papilio add cache`. Preview platform changes with `papilio reset platform`.
-The reset command leaves CLI files and integration adapters in place.
-
 ```yaml
 cache:
   backend: memory
   ttl: 300
 ```
 
-For shared caching, run `papilio add redis` and reinstall the project. Either
-installation order works. Select `redis` to share values through the configured
-`redis.url`, or
-`layered` to keep bounded local copies in each worker. The layered backend
+For shared caching, run `papilio add cache redis` or `papilio add cache layered`
+and reinstall the project. Both include Redis. For an existing cache section,
+set `backend` explicitly. Select `redis` to share values through `redis.url`
+or `layered` to keep bounded local copies in each worker. The layered backend
 uses the same client for cross-worker invalidation. Set `local_ttl` in seconds
 and `max_entries` to tune local storage. Use a distinct `namespace` when
 deployments use the same Redis server without sharing data. Set `cache: null`

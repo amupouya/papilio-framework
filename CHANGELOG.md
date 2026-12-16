@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Start with FastAPI, Dishka, settings and a web process. SQLAlchemy and
+  SQLite now require `papilio add db`. Existing starters need a manual merge
+  with a fresh project before using the new integration registry.
+- Add native clients, search, graph, vector and cache providers with
+  `papilio add integration`. Shared cache recipes include Redis.
+- Generate Taskiq, FastStream and Celery handlers, producers and explicit
+  worker processes for the chosen transports.
+- Add in-memory and shared HTTP quotas and optional aiogram clients for
+  Telegram, Bale and custom Bot API servers. Polling is opt-in.
+
 ## 0.3.0
 
 Upgrade with `python -m pip install --upgrade papilio-framework`. Create a

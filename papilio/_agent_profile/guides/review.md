@@ -31,7 +31,7 @@ the application environment. Check `papilio --version` and the relevant
 | Task | Start with | What to check |
 | --- | --- | --- |
 | Add a feature | `papilio add app billing --dry-run` | Substitute the feature name. Review the paths and conflicts, then omit `--dry-run` to apply the requested change. |
-| Discover an integration | `papilio list`, then e.g. `papilio list cache` | A recipe can add wiring. A dependency only changes requirements. Bundled features already ship with the starter's dependencies. |
+| Discover an integration | `papilio list`, then `papilio list integration` | A recipe can add wiring. A dependency only changes requirements. Bundled features already ship with the starter's dependencies. |
 | Check a feature | `papilio check --app health` | Replace `health`. This runs Ruff and Pyright. Use `--python` for a project interpreter outside the default `.venv`. |
 | Verify behavior | `python -m pytest tests/integration` | Start with affected tests. Include runtime tests when startup or shutdown changes. |
 
@@ -50,7 +50,7 @@ when the resolved packages already provide the required behavior.
 | --- | --- | --- |
 | Python utilities | `papilio list tools` | See the execution guide for each module. Select individual extras such as `papilio add tools numeric --dry-run`. Avoid `tools all` for one operation. |
 | Redis or Valkey state | `papilio add redis --dry-run` | The default client recipe wires a provider. Use `papilio add redis models --dry-run` for typed JSON support alone. |
-| Cache repeated reads | `papilio add cache --dry-run` | The recipe starts with memory. To share entries, also wire Redis and configure `cache.backend` as `redis` or `layered`. Selecting `papilio add cache redis` alone only declares an extra. |
+| Cache repeated reads | `papilio add cache --dry-run` | The recipe starts with memory. Use `papilio add cache redis` or `papilio add cache layered` for a shared backend. Both wire Redis. Update an existing `cache.backend` explicitly. |
 | Graph analysis | `papilio add graph algo --dry-run` | Select `neo4j` or `neo4j-dishka` for a persistent Neo4j integration. Choose `neo4j-spatial` only for spatial properties. |
 | Vector queries | `papilio add vector qdrant --dry-run` | Use `chroma` for a Chroma deployment. Add `dishka` alongside the chosen adapter only for its providers. |
 | Other application work | `papilio list` | Choose `api` for HTTP, `db` for relational data, `search` for indexed text, `tasks` for workers and brokers, `security` for cryptography or credentials, `tabular` for file exchange, `locale` for localization and `cli` for terminal output. Check the actual integration before selecting extras. |

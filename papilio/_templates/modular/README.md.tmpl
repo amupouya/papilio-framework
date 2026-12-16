@@ -31,8 +31,30 @@ wiring live in [platform](src/$package/platform/).
 If you have the separate `papilio-framework` CLI, preview a new feature with
 `papilio add app billing --dry-run`. Replace `billing` with the feature name.
 Review the paths, then omit `--dry-run` to create the files.
-Use `papilio list` to explore integrations and `papilio doctor` to check
-configuration.
+Use `papilio list integration` to inspect optional providers. Try one of
+these previews, then omit `--dry-run` for the capabilities this project needs.
+
+```bash
+papilio add integration db aiohttp grpc --dry-run
+papilio add cache layered --dry-run
+papilio add ratelimit redis --dry-run
+papilio add tasks taskiq --broker redis --dry-run
+papilio add aiogram --dry-run
+```
+
+Reinstall with `python -m pip install -e .` and run `papilio doctor`.
+Customize providers under `src/$package/platform/integrations/`. The CLI
+maintains `platform/installed.py` and preserves existing configuration sections.
+When adding Redis to an existing memory cache or limit, update its backend too.
+
+Only web starts by default. After adding aiogram, inject `BotFactory`
+from `$package.platform.integrations.aiogram` for caller-owned bots.
+Use `async with bots.create(token, platform="bale") as bot` with a
+`SecretStr` from your credential service. Select `telegram` for Telegram.
+For one bot, set `PAPILIO_AIOGRAM__TOKEN` in the process environment and
+use `$project run bot` for polling. For verified webhooks, build the
+dispatcher once and call `await dispatcher.feed_raw_update(bot, body)`.
+Handle returned API methods. Keep credentials out of configuration files.
 
 ## Configuration and tests
 
