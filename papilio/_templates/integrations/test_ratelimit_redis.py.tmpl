@@ -1,0 +1,30 @@
+from os import getenv
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+
+from $package.platform.config import Config
+from $package.platform.integrations.ratelimit import RateLimitConfig
+from $package.platform.integrations.redis import RedisConfig
+from $package.platform.web import create_app
+
+
+@pytest.mark.anyio
+async def test_two_apps_share_one_quota() -> None:
+    url = getenv("PAPILIO_TEST_REDIS_URL")
+    if url is None:
+        pytest.skip("Set PAPILIO_TEST_REDIS_URL to an isolated Redis or Valkey instance.")
+    settings = Config(
+        redis=RedisConfig(url=SecretStr(url)),
+        ratelimit=RateLimitConfig(backend="redis", quota="1/minute", prefix=uuid4().hex),
+    )
+    for status in (200, 429):
+        app = create_app(settings)
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+        ):
+            response = await client.get("/health")
+            assert response.status_code == status

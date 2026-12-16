@@ -131,8 +131,8 @@ def _config_files(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
         elif key:
             defaults[key] = dict(DEFAULTS[key])
     for entry in entries:
-        if entry.group == "cache" and entry.name in ("redis", "layered"):
-            defaults["cache"]["backend"] = entry.name
+        if entry.group in {"cache", "ratelimit"} and entry.name in ("redis", "layered"):
+            defaults[entry.group]["backend"] = entry.name
 
     changes: dict[Path, str] = {}
     example = root / "config.example.yml"
@@ -231,6 +231,8 @@ def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
         tls = fields.get("tls", True)
         if not isinstance(tls, bool):
             issues.append("config.yml: grpc.tls must be a boolean.")
+    if name == "ratelimit" and fields.get("backend", "memory") not in ("memory", "redis"):
+        issues.append("config.yml: ratelimit.backend must be memory or redis.")
     if name == "redis":
         return _check_redis(fields)
     return issues
@@ -265,6 +267,13 @@ def doctor(root: Path) -> list[str]:
     cache = data.get("cache")
     redis = data.get("redis")
     issues = _check_cache(cache, redis, integrations)
+    quota = data.get("ratelimit")
+    quota_fields: Mapping[str, object] = (
+        cast(Mapping[str, object], quota) if isinstance(quota, dict) else {}
+    )
+    if quota_fields.get("backend") == "redis":
+        if not isinstance(redis, dict) or not (integrations / "ratelimit_redis.py").is_file():
+            issues.append("Shared quotas require papilio add ratelimit redis and enabled Redis.")
     registry = integrations.parent / "installed.py"
     if not registry.is_file() or registry.read_text(encoding="utf-8") != installed_source(selected):
         issues.append("platform/installed.py does not match the selected integrations.")

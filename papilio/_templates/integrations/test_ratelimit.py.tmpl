@@ -1,0 +1,19 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from $package.platform.config import Config
+from $package.platform.integrations.ratelimit import RateLimitConfig
+from $package.platform.web import create_app
+
+
+@pytest.mark.anyio
+async def test_quota_is_per_client() -> None:
+    app = create_app(Config(ratelimit=RateLimitConfig(quota="1/minute")))
+    async with app.router.lifespan_context(app):
+        for address, status in [("127.0.0.1", 200), ("127.0.0.1", 429), ("127.0.0.2", 200)]:
+            transport = ASGITransport(app=app, client=(address, 1234))
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get("/health")
+                assert response.status_code == status
+                if status == 429:
+                    assert int(response.headers["Retry-After"]) > 0

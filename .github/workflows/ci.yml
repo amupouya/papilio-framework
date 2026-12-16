@@ -142,6 +142,7 @@ jobs:
           papilio add tools numeric
           papilio add integration db aiohttp grpc httpx taskiq faststream celery
           papilio add cache layered
+          papilio add ratelimit redis
           papilio doctor
           python -m pip install --group test .
           python -c 'from papilio_tools import numeric; assert numeric.sum(numeric.array([2, 4], dtype=numeric.i32)) == 6'

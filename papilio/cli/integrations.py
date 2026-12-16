@@ -10,6 +10,7 @@ from . import task_recipes
 
 DEFAULTS: dict[str, dict[str, object]] = {
     "db": {"url": "sqlite+aiosqlite:///./local.db"},
+    "ratelimit": {"backend": "memory", "quota": "60/minute"},
     "redis": {"url": "redis://127.0.0.1:6379/0"},
     "cache": {"backend": "memory", "ttl": 300},
     "aiohttp": {"timeout": 10},
@@ -31,15 +32,48 @@ def template(name: str) -> Template:
 
 def config_type(name: str) -> str:
     default = name.capitalize()
-    return {"db": "DB", "taskiq": "Taskiq", "faststream": "FastStream"}.get(
-        name, default
-    ) + "Config"
+    return {
+        "ratelimit": "RateLimit",
+        "db": "DB",
+        "taskiq": "Taskiq",
+        "faststream": "FastStream",
+    }.get(name, default) + "Config"
+
+
+def _web_hooks(names: Sequence[str]) -> str:
+    lines: list[str] = []
+    if "cache" in names:
+        lines.extend(
+            [
+                "        app.add_middleware(",
+                "            cache_setup.CacheMiddleware, container=container, "
+                "enabled=self.cache is not None",
+                "        )",
+            ]
+        )
+    if "ratelimit" in names:
+        lines.append("        if self.ratelimit is not None:")
+        if "redis" in names:
+            lines.extend(
+                [
+                    '            if self.ratelimit.backend == "redis" and self.redis is not None:',
+                    "                ratelimit_redis_setup.setup(app, self.ratelimit, container)",
+                    "            else:",
+                    "                ratelimit_setup.setup(app, self.ratelimit)",
+                ]
+            )
+        else:
+            lines.append("            ratelimit_setup.setup(app, self.ratelimit)")
+    return "\n".join(lines) or "        pass"
 
 
 def installed_source(selected: Sequence[str]) -> str:
     names = sorted(key.split("-")[0] for key in selected)
     shared = "cache" in names and "redis" in names
-    modules = sorted([*names, "cache_redis"]) if shared else names
+    modules = list(names)
+    if "redis" in names:
+        modules.extend(f"{name}_redis" for name in names if name in {"cache", "ratelimit"})
+        modules.sort()
     imports = [f"from .integrations import {name} as {name}_setup" for name in modules]
     fields: list[str] = []
     providers = ["        bindings: list[Provider] = []"]
@@ -47,6 +81,8 @@ def installed_source(selected: Sequence[str]) -> str:
         model = f"{name}_setup.{config_type(name)}"
         default = f"Field(default_factory={model})" if name == "db" else "None"
         fields.append(f"    {name}: {model} | None = {default}")
+        if name == "ratelimit":
+            continue
         providers.append(f"        if self.{name} is not None:")
         if name == "cache":
             providers.extend(
@@ -65,20 +101,14 @@ def installed_source(selected: Sequence[str]) -> str:
             providers.append(f"            bindings.append({name}_setup.provider({args}))")
     providers.append("        return bindings")
     caching = "cache" in names
+    web = _web_hooks(names)
     return template("installed").substitute(
         null_import="" if caching else ", nullcontext",
         field_import="\nfrom pydantic import Field" if "db" in names else "",
         imports="\n" + "\n".join(imports) + "\n" if imports else "",
         fields="\n".join(fields) + "\n" if fields else "",
         providers="\n".join(providers) if names else "        return []",
-        web=(
-            "        app.add_middleware(\n"
-            "            cache_setup.CacheMiddleware, container=container, "
-            "enabled=self.cache is not None\n"
-            "        )"
-            if caching
-            else "        pass"
-        ),
+        web=web,
         command=(
             "        return cache_setup.bind(container, self.cache is not None)"
             if caching
@@ -143,6 +173,15 @@ def _task_files(
     return source, test
 
 
+def _redis_pairs(selected: Sequence[str], additions: Sequence[str]) -> list[str]:
+    pairs: list[str] = []
+    for name in ("cache", "ratelimit"):
+        pair = {name, "redis"}
+        if pair.issubset(selected) and pair.intersection(additions):
+            pairs.append(name)
+    return pairs
+
+
 def integration_files(
     root: Path,
     package: str,
@@ -168,7 +207,7 @@ def integration_files(
         else:
             source = template(name).substitute()
             test = ""
-            if name in {"cache", "redis", "db", "aiohttp", "grpc", "httpx", "qdrant"}:
+            if name in {"ratelimit", "cache", "redis", "db", "aiohttp", "grpc", "httpx", "qdrant"}:
                 test = template(f"test_{name}").substitute(package=package)
         _new(changes, directory / f"{name}.py", source, installed=installed)
         if test and tests.is_dir():
@@ -177,14 +216,13 @@ def integration_files(
             unit = tests.parent / "unit" / "test_database_config.py"
             content = template("test_database_config").substitute(package=package)
             _new(changes, unit, content, installed=installed)
-    pair = {"cache", "redis"}
-    if pair.issubset(selected) and pair.intersection(additions):
-        installed = pair.issubset(current)
-        shared = template("cache_redis").substitute()
-        _new(changes, directory / "cache_redis.py", shared, installed=installed)
+    for name in _redis_pairs(selected, additions):
+        installed = name in current and "redis" in current
+        shared = template(f"{name}_redis").substitute()
+        _new(changes, directory / f"{name}_redis.py", shared, installed=installed)
         if tests.is_dir():
-            test = template("test_cache_redis").substitute(package=package)
-            _new(changes, tests / "test_cache_redis.py", test, installed=installed)
+            test = template(f"test_{name}_redis").substitute(package=package)
+            _new(changes, tests / f"test_{name}_redis.py", test, installed=installed)
     return changes
 
 

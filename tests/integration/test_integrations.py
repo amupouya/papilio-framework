@@ -167,3 +167,24 @@ def test_pre_integration_starter_refuses_partial_changes(tmp_path: Path) -> None
     with pytest.raises(ValueError, match="fresh project"):
         plan_add(root, select("grpc", []))
     assert snapshot(root) == before
+
+
+def test_rate_limit_backends_share_the_app_redis_provider(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    memory = select("ratelimit", [])
+    apply_changes(root, plan_add(root, memory))
+    modules = root / "src/orders/platform/integrations"
+    assert (modules / "ratelimit.py").exists()
+    assert not (modules / "redis.py").exists()
+    config = root / "config.yml"
+    assert "backend: memory" in config.read_text()
+    config.write_text(config.read_text().replace("backend: memory", "backend: redis"))
+    assert any("Shared quotas" in issue for issue in doctor(root))
+    shared = select("ratelimit", ["redis"])
+    apply_changes(root, plan_add(root, shared))
+    assert (modules / "ratelimit_redis.py").exists()
+    assert (modules / "redis.py").exists()
+    assert not plan_add(root, shared)
+    assert not doctor(root)
+    with pytest.raises(ValueError, match="one rate limit backend"):
+        select("ratelimit", ["redis", "memory"])

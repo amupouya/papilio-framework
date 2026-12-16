@@ -80,6 +80,20 @@ _PACKAGES = (
         ">=0.1.0,<0.2",
         {"models": "Add Pydantic support for store.JsonCodec and store.Json."},
     ),
+    Capability(
+        "ratelimit",
+        "memory",
+        "papilio-api[fastapi-rate-limit]>=0.1.4,<0.2",
+        "Limit HTTP requests by client address in one process.",
+        "recipe",
+        "ratelimit",
+    ),
+    Capability(
+        "ratelimit",
+        "redis",
+        "papilio-api[rate-limit-redis]>=0.1.4,<0.2",
+        "Share HTTP quotas through the application Redis client.",
+    ),
     Capability("api", "fastapi", "papilio-api[fastapi-dishka]>=0.1.4,<0.2", "FastAPI with Dishka."),
     Capability(
         "api", "litestar", "papilio-api[litestar-dishka]>=0.1.4,<0.2", "Litestar with Dishka."
@@ -308,6 +322,7 @@ _WIRED = {
     ("graph", "neo4j-dishka"): "neo4j",
 }
 _DEFAULTS = {
+    "ratelimit": "memory",
     "redis": "client",
     "cache": "app",
     "db": "sqlalchemy",
@@ -398,6 +413,10 @@ def select(group: str, names: list[str], broker: str | None = None) -> tuple[Cap
         raise ValueError(f"Unknown {group} option: {detail}. Run 'papilio list {group}'.")
     chosen = tuple(by_name[name] for name in dict.fromkeys(names))
     backends = {"memory", "redis", "layered"}.intersection(names)
+    if group == "ratelimit" and "redis" in names:
+        if len(backends) > 1:
+            raise ValueError("Choose one rate limit backend.")
+        return (by_name["memory"], _INTEGRATIONS["redis"], *chosen)
     if group == "cache" and backends:
         if len(backends) > 1:
             raise ValueError("Choose one cache backend.")
