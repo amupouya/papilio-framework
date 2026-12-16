@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -136,7 +137,6 @@ def test_layout_snapshot_and_apps_without_source(
     [
         (["--agent", "codex", "--no-agents"], "--no-agents"),
         (["--agent", "other"], "Supported agents"),
-        (["--agent", "codex"], "PAPILIO_STANDARDS_DIR"),
     ],
 )
 def test_invalid_selection(tmp_path: Path, args: list[str], message: str) -> None:
@@ -348,3 +348,112 @@ def test_failure_during_guide_creation_removes_only_new_paths(
     assert result.exit_code == 1
     assert "injected failure" in result.stderr
     assert snapshot(tmp_path) == before
+
+
+def test_explicit_missing_checkout_never_falls_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PAPILIO_STANDARDS_DIR", str(tmp_path / "missing"))
+    root = tmp_path / "orders"
+    result = CLI.invoke(main, ["new", "orders", "--path", str(root), "--agent", "codex"])
+    assert result.exit_code == 1
+    assert "PAPILIO_STANDARDS_DIR" in result.stderr
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("layout", Layout)
+def test_bundled_handbook_is_self_contained(tmp_path: Path, layout: Layout) -> None:
+    root = tmp_path / "orders"
+    options = [arg for agent in ENTRIES for arg in ("--agent", agent)]
+    new(root, "--layout", layout, *options)
+    handbook = root / GUIDES.parent
+    index = (handbook / "README.md").read_text(encoding="utf-8")
+    expected = {
+        "common": {"cli", "contracts", "documentation", "tooling", "verification", "workflow"},
+        "python-common": {"cli", "performance"},
+        "python-web": {"data", "delivery", "execution", "http", "python", "stack"},
+        "guides": {"data", "execution", "review"},
+    }
+    assert (handbook / "LICENSE").is_file()
+    for folder, topics in expected.items():
+        assert {file.stem for file in (handbook / folder).glob("*.md")} == topics
+        for topic in topics:
+            assert f"({folder}/{topic}.md)" in index
+    check_handbook_links(handbook)
+    for entry in set(ENTRIES.values()):
+        body = (root / entry).read_text(encoding="utf-8")
+        assert len(body.encode()) < 4096
+        assert "docs/engineering/papilio/README.md" in body
+        for candidate in Layout:
+            assert (f"## {candidate} placement" in body.lower()) == (candidate == layout)
+
+    check_claude_rules(root)
+
+
+def check_handbook_links(handbook: Path) -> None:
+    for path in handbook.rglob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "profiles/papilio/" not in text
+        for link in re.findall(r"\]\(([^)]+)\)", text):
+            if link.startswith("https://"):
+                continue
+            relative, _, anchor = link.partition("#")
+            target = (path.parent / relative).resolve() if relative else path
+            assert target.is_relative_to(handbook) and target.is_file(), link
+            if anchor:
+                headings = re.findall(r"^#+ (.*)$", target.read_text(encoding="utf-8"), re.M)
+                assert anchor in {h.lower().replace(" ", "-") for h in headings}
+
+
+def check_claude_rules(root: Path) -> None:
+    rules = list((root / ".claude/rules").glob("*.md"))
+    assert {rule.stem for rule in rules} == {
+        "papilio-cli",
+        "papilio-data",
+        "papilio-execution",
+        "papilio-http",
+        "papilio-verification",
+    }
+    for rule in rules:
+        start, metadata, instructions = rule.read_text(encoding="utf-8").split("---\n")
+        assert not start
+        assert re.fullmatch(r'paths:\n(?:  - "[^"\n]+"\n)+', metadata)
+        patterns = re.findall(r'"([^"]+)"', metadata)
+        assert any(path.is_file() for pattern in patterns for path in root.glob(pattern)), rule
+        links = re.findall(r"`(docs/engineering/papilio/.*?\.md)`", instructions)
+        assert links and all((root / link).is_file() for link in links)
+
+
+def test_add_bundled_claude_rules_is_atomic_and_repeatable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PAPILIO_STANDARDS_DIR", "")
+    root = tmp_path / "orders"
+    new(root, "--agent", "codex")
+    assert not (root / ".claude").exists()
+    assert not (root / "CLAUDE.md").exists()
+    assert not (root / ".agents").exists()
+    assert not (root / ".codex").exists()
+    plain = tmp_path / "plain"
+    new(plain)
+    assert (plain / "pyproject.toml").read_bytes() == (root / "pyproject.toml").read_bytes()
+    before = snapshot(root)
+    command = ["add", "agents", "claude", "--path", str(root)]
+    preview = CLI.invoke(main, [*command, "--dry-run"])
+    assert preview.exit_code == 0
+    assert "Create  .claude/rules/papilio-http.md" in preview.stdout
+    assert "Skip (identical)  docs/engineering/papilio/common/workflow.md" in preview.stdout
+    assert snapshot(root) == before
+
+    rule = root / ".claude/rules/papilio-http.md"
+    rule.parent.mkdir(parents=True)
+    rule.write_text("custom", encoding="utf-8")
+    conflict = snapshot(root)
+    assert CLI.invoke(main, command).exit_code == 1
+    assert snapshot(root) == conflict
+    rule.unlink()
+    assert CLI.invoke(main, command).exit_code == 0
+    installed = snapshot(root)
+    result = CLI.invoke(main, command)
+    assert result.exit_code == 0 and "Created" not in result.stdout
+    assert snapshot(root) == installed

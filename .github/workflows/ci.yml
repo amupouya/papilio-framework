@@ -80,7 +80,11 @@ jobs:
           "$RUNNER_TEMP/framework/bin/python" -m pip install "${wheels[0]}"
           cd "$RUNNER_TEMP"
           for layout in modular layered mvc; do
-            "$RUNNER_TEMP/framework/bin/papilio" new "smoke-$layout" --layout "$layout"
+            "$RUNNER_TEMP/framework/bin/papilio" new "smoke-$layout" --layout "$layout" \
+              --agent codex --agent claude
+            test -s "smoke-$layout/AGENTS.md"
+            test -s "smoke-$layout/.claude/rules/papilio-http.md"
+            test -s "smoke-$layout/docs/engineering/papilio/README.md"
             "$RUNNER_TEMP/framework/bin/papilio" add app billing --path "smoke-$layout"
           done
       - name: Install and run local development tools from the wheel

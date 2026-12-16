@@ -1,4 +1,4 @@
-"""Plan project-owned instruction files from an explicitly selected local profile."""
+"""Plan project-owned instruction files from bundled or custom guidance."""
 
 from collections.abc import Sequence
 from os import getenv
@@ -15,8 +15,29 @@ _ENTRIES = {
     "cursor": "AGENTS.md",
     "windsurf": "AGENTS.md",
 }
-_GUIDES = ("data.md", "execution.md", "review.md")
-_GUIDE_DIR = "docs/engineering/papilio/guides"
+_BUNDLED = Path(__file__).resolve().parents[1] / "_agent_profile"
+_HANDBOOK = Path("docs/engineering/papilio")
+_GUIDES = ("guides/data.md", "guides/execution.md", "guides/review.md")
+_BUNDLED_GUIDES = (
+    *_GUIDES,
+    "README.md",
+    "LICENSE",
+    "common/cli.md",
+    "common/contracts.md",
+    "common/documentation.md",
+    "common/tooling.md",
+    "common/verification.md",
+    "common/workflow.md",
+    "python-common/cli.md",
+    "python-common/performance.md",
+    "python-web/data.md",
+    "python-web/delivery.md",
+    "python-web/execution.md",
+    "python-web/http.md",
+    "python-web/python.md",
+    "python-web/stack.md",
+)
+_CLAUDE_TOPICS = ("cli", "data", "execution", "http", "verification")
 
 
 def new_agents(agents: list[str] | None, *, disabled: bool) -> list[str]:
@@ -48,6 +69,17 @@ def _profile_file(profile: Path, relative: str) -> str:
     return text
 
 
+def _custom_profile(source: str) -> Path:
+    checkout = Path(source)
+    if not checkout.is_absolute() or not checkout.is_dir():
+        raise ValueError("Set PAPILIO_STANDARDS_DIR to an existing absolute standards directory.")
+    checkout = checkout.resolve()
+    profile = (checkout / "profiles" / "papilio").resolve()
+    if not profile.is_relative_to(checkout):
+        raise ValueError("Expected profiles/papilio inside PAPILIO_STANDARDS_DIR.")
+    return profile
+
+
 def agent_files(root: Path, layout: Layout, agents: Sequence[str]) -> dict[Path, str]:
     if not agents:
         return {}
@@ -56,14 +88,8 @@ def agent_files(root: Path, layout: Layout, agents: Sequence[str]) -> dict[Path,
         supported = ", ".join(_ENTRIES)
         raise ValueError(f"Unknown agent {unknown[0]!r}. Supported agents: {supported}.")
 
-    source = getenv("PAPILIO_STANDARDS_DIR", "")
-    checkout = Path(source)
-    if not checkout.is_absolute() or not checkout.is_dir():
-        raise ValueError("Set PAPILIO_STANDARDS_DIR to an existing absolute standards directory.")
-    checkout = checkout.resolve()
-    profile = (checkout / "profiles" / "papilio").resolve()
-    if not profile.is_relative_to(checkout):
-        raise ValueError("Expected profiles/papilio inside PAPILIO_STANDARDS_DIR.")
+    source = getenv("PAPILIO_STANDARDS_DIR")
+    profile = _custom_profile(source) if source else _BUNDLED
     core = _profile_file(profile, "core.md")
     placement = _profile_file(profile, f"layouts/{layout.value}.md")
     body = f"{core.strip()}\n\n{placement.strip()}\n"
@@ -74,8 +100,13 @@ def agent_files(root: Path, layout: Layout, agents: Sequence[str]) -> dict[Path,
         )
 
     files = {root / entry: body for name, entry in _ENTRIES.items() if name in agents}
-    for topic in _GUIDES:
-        files[root / _GUIDE_DIR / topic] = _profile_file(profile, f"guides/{topic}")
+    guides = _GUIDES if source else _BUNDLED_GUIDES
+    for relative in guides:
+        files[root / _HANDBOOK / relative] = _profile_file(profile, relative)
+    if not source and "claude" in agents:
+        for topic in _CLAUDE_TOPICS:
+            name = f"papilio-{topic}.md"
+            files[root / ".claude/rules" / name] = _profile_file(profile, f"claude/{name}")
     return files
 
 

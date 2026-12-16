@@ -45,7 +45,10 @@ def new(
     layout: Annotated[Layout, typer.Option(help="Project architecture.")] = Layout.MODULAR,
     agents: Annotated[
         list[str] | None,
-        typer.Option("--agent", help="Project agent ID. Repeat to replace PAPILIO_AGENTS."),
+        typer.Option(
+            "--agent",
+            help="Include project guidance for this agent. Repeat to replace PAPILIO_AGENTS.",
+        ),
     ] = None,
     no_agents: Annotated[bool, typer.Option("--no-agents", help="Ignore PAPILIO_AGENTS.")] = False,
 ) -> None:
