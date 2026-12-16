@@ -79,9 +79,9 @@ API. [Add packages and integrations](docs/README.md#select-a-layout-and-add-capa
 
 ## Project agent instructions
 
-The development version includes [project guides](docs/README.md#project-agent-instructions)
-for Codex, Claude Code and other supported clients. The published 0.2.0
-requires a local profile. With the bundled guides, choose the clients you use.
+Papilio 0.3 bundles [project guides](docs/README.md#project-agent-instructions)
+for Codex, Claude Code and other supported clients. Choose your clients when
+creating a project. Generation works offline.
 
 ```bash
 papilio new orders --agent codex --agent claude

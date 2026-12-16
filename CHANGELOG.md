@@ -1,12 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Upgrade with `python -m pip install --upgrade papilio-framework`. Create a
+project with `papilio new orders --agent codex --agent claude` or preview
+instructions in an existing project with `papilio add agents codex claude --dry-run`.
 
 - Bundle application instructions for `papilio new --agent` and
   `papilio add agents`. Share local engineering, Python, web and Papilio
   guides across selected clients. Include scoped rules for Claude Code.
 - Keep the 0.2.0 custom profile behavior when `PAPILIO_STANDARDS_DIR` is set.
   Unset it to generate the bundled guides. Existing files stay untouched.
+- Explain when to use Papilio Tools, Redis, cache, graph and vector packages
+  in `papilio list`. Distinguish dependency previews from setup recipes.
+- Link the generated README to the health feature for the selected layout.
 
 ## 0.2.0
 

@@ -160,8 +160,8 @@ isolated service.
 
 ## Project agent instructions
 
-The development version bundles a reviewed set of application guides.
-Generation works offline. The published 0.2.0 requires a
+Papilio 0.3 bundles a reviewed set of application guides.
+Generation works offline. Version 0.2.0 requires a
 [local profile](#custom-local-profile). Check your CLI with `papilio --version`.
 Upgrading the CLI leaves existing project files untouched.
 
