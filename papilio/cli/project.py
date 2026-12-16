@@ -233,6 +233,10 @@ def _check_settings(name: str, fields: Mapping[str, object]) -> list[str]:
             issues.append("config.yml: grpc.tls must be a boolean.")
     if name == "ratelimit" and fields.get("backend", "memory") not in ("memory", "redis"):
         issues.append("config.yml: ratelimit.backend must be memory or redis.")
+    if name == "aiogram":
+        platform = fields.get("platform", "telegram")
+        if platform not in ("telegram", "bale", "custom"):
+            issues.append("config.yml: aiogram.platform must be telegram, bale or custom.")
     if name == "redis":
         return _check_redis(fields)
     return issues

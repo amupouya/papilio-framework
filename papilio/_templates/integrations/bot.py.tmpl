@@ -1,0 +1,21 @@
+import asyncio
+
+from aiogram import Bot
+
+from ..platform.config import load_config
+from ..platform.integrations.aiogram import build_dispatcher
+from .scope import command_scope
+
+
+async def poll() -> None:
+    config = load_config()
+    if config.aiogram is None or config.aiogram.token is None:
+        raise SystemExit("Set PAPILIO_AIOGRAM__TOKEN for single-bot polling.")
+    async with command_scope(config) as scope:
+        bot = await scope.get(Bot)
+        dispatcher = build_dispatcher()
+        await dispatcher.start_polling(bot, close_bot_session=False)
+
+
+if __name__ == "__main__":
+    asyncio.run(poll())

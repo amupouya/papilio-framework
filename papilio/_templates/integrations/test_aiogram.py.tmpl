@@ -1,0 +1,85 @@
+from secrets import token_urlsafe
+
+import pytest
+from aiogram import Bot
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.methods import SendMessage
+from pydantic import AnyHttpUrl, SecretStr, ValidationError
+
+from $package.cli.bot import poll
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.aiogram import AiogramConfig, BotFactory, build_dispatcher
+
+
+@pytest.mark.anyio
+async def test_runtime_bots_need_no_configured_token() -> None:
+    async with command_scope(Config(aiogram=AiogramConfig())) as scope:
+        bots = await scope.get(BotFactory)
+        first = SecretStr(f"1:{token_urlsafe()}")
+        second = SecretStr(f"2:{token_urlsafe()}")
+        async with (
+            bots.create(first, platform="telegram") as telegram,
+            bots.create(second, platform="bale") as bale,
+        ):
+            assert (telegram.id, bale.id) == (1, 2)
+            assert telegram.session.api.base.startswith("https://api.telegram.org/")
+            assert bale.session.api.base.startswith("https://tapi.bale.ai/")
+            assert bale.session.api.file.startswith("https://tapi.bale.ai/file/")
+            assert telegram.session is not bale.session
+
+            dispatcher = build_dispatcher()
+            update = {
+                "update_id": 1,
+                "message": {
+                    "message_id": 1,
+                    "date": 1700000000,
+                    "chat": {"id": 10, "type": "private"},
+                    "text": "/ping",
+                },
+            }
+            for bot in (bale, telegram):
+                reply = await dispatcher.feed_raw_update(bot, update)
+                assert isinstance(reply, SendMessage)
+                assert reply.bot is bot
+                assert reply.text == "pong"
+
+
+@pytest.mark.anyio
+async def test_single_bot_is_scoped_and_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = f"3:{token_urlsafe()}"
+    monkeypatch.setenv("PAPILIO_AIOGRAM__TOKEN", token)
+    monkeypatch.setenv("PAPILIO_AIOGRAM__PLATFORM", "bale")
+    config = Config()
+    assert config.aiogram is not None
+    assert token not in repr(config)
+    assert token not in config.model_dump_json()
+    async with command_scope(config) as scope:
+        bot = await scope.get(Bot)
+        assert bot is await scope.get(Bot)
+        assert bot.id == 3
+        assert bot.session.api.base.startswith("https://tapi.bale.ai/")
+        assert isinstance(bot.session, AiohttpSession)
+        session = await bot.session.create_session()
+        assert not session.closed
+    assert session.closed
+
+
+@pytest.mark.anyio
+async def test_custom_server_is_explicit() -> None:
+    token = SecretStr(f"4:{token_urlsafe()}")
+    with pytest.raises(ValueError):
+        BotFactory().create(token, platform="custom")
+    with pytest.raises(ValidationError):
+        AiogramConfig(custom_api_base=AnyHttpUrl("http://bot.example.org"))
+    bots = BotFactory(AnyHttpUrl("https://bot.example.org/api"))
+    async with bots.create(token, platform="custom") as bot:
+        assert bot.session.api.base.startswith("https://bot.example.org/api/bot")
+
+
+@pytest.mark.anyio
+async def test_polling_requires_an_explicit_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PAPILIO_AIOGRAM__TOKEN", raising=False)
+    monkeypatch.setattr("$package.cli.bot.load_config", lambda: Config(aiogram=AiogramConfig()))
+    with pytest.raises(SystemExit, match="PAPILIO_AIOGRAM__TOKEN"):
+        await poll()

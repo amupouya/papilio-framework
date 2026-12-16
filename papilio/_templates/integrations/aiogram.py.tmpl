@@ -1,0 +1,71 @@
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Literal, Self
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
+from dishka import Provider, Scope
+from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr, model_validator
+
+from ...apps.$handler import health_router
+
+Platform = Literal["telegram", "bale", "custom"]
+
+
+class AiogramConfig(BaseModel):
+    platform: Platform = "telegram"
+    token: SecretStr | None = Field(default=None, exclude=True, repr=False)
+    custom_api_base: AnyHttpUrl | None = None
+
+    @model_validator(mode="after")
+    def check_server(self) -> Self:
+        url = self.custom_api_base
+        if self.platform == "custom" and url is None:
+            raise ValueError("Set aiogram.custom_api_base for the custom platform.")
+        if url is not None and (
+            url.scheme != "https" or url.username or url.password or url.query or url.fragment
+        ):
+            raise ValueError("Use a trusted HTTPS base URL without credentials, query or fragment.")
+        return self
+
+
+@dataclass(frozen=True, slots=True)
+class BotFactory:
+    custom_api_base: AnyHttpUrl | None = None
+
+    def create(self, token: SecretStr, *, platform: Platform) -> Bot:
+        """Use async with for each independently owned bot session."""
+        if platform == "telegram":
+            return Bot(token.get_secret_value())
+        if platform == "bale":
+            base = "https://tapi.bale.ai"
+        elif platform == "custom" and self.custom_api_base is not None:
+            base = str(self.custom_api_base).rstrip("/")
+        else:
+            raise ValueError("Unknown or unconfigured bot platform.")
+        server = TelegramAPIServer.from_base(base)
+        return Bot(token.get_secret_value(), session=AiohttpSession(api=server))
+
+
+def build_dispatcher() -> Dispatcher:
+    dispatcher = Dispatcher()
+    dispatcher.include_router(health_router())
+    return dispatcher
+
+
+def provider(options: AiogramConfig) -> Provider:
+    def factory() -> BotFactory:
+        return BotFactory(options.custom_api_base)
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(factory)
+    token = options.token
+    if token is not None:
+
+        async def open_bot(bots: BotFactory) -> AsyncIterator[Bot]:
+            async with bots.create(token, platform=options.platform) as bot:
+                yield bot
+
+        bindings.provide(open_bot)
+    return bindings

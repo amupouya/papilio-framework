@@ -125,6 +125,14 @@ _PACKAGES = (
         "db",
     ),
     Capability(
+        "aiogram",
+        "client",
+        "aiogram>=3.20,<4",
+        "Create Telegram, Bale or custom Bot API clients with runtime credentials.",
+        "recipe",
+        "aiogram",
+    ),
+    Capability(
         "aiohttp",
         "client",
         "aiohttp>=3.12,<4",
@@ -326,6 +334,7 @@ _DEFAULTS = {
     "redis": "client",
     "cache": "app",
     "db": "sqlalchemy",
+    "aiogram": "client",
     "aiohttp": "client",
     "httpx": "client",
     "grpc": "client",

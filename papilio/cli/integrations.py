@@ -13,6 +13,7 @@ DEFAULTS: dict[str, dict[str, object]] = {
     "ratelimit": {"backend": "memory", "quota": "60/minute"},
     "redis": {"url": "redis://127.0.0.1:6379/0"},
     "cache": {"backend": "memory", "ttl": 300},
+    "aiogram": {"platform": "telegram"},
     "aiohttp": {"timeout": 10},
     "httpx": {"timeout": 10},
     "grpc": {"target": "localhost:50051", "tls": True},
@@ -145,31 +146,53 @@ def _check_starter(base: Path, current: Sequence[str]) -> None:
             raise ValueError(f"Missing integration hook in {path.relative_to(base)}.")
 
 
-def _task_files(
+def _processes(
+    changes: dict[Path, str], base: Path, commands: Mapping[str, str], *, installed: bool
+) -> None:
+    procfile = base / "cli" / "Procfile"
+    before = changes.get(procfile) or _read(procfile)
+    text = before
+    existing = {line.partition(":")[0].strip(): line for line in text.splitlines()}
+    for name, command in commands.items():
+        line = f"{name}: {command}"
+        if name not in existing:
+            text = text.rstrip("\n") + "\n" + line + "\n"
+        elif not installed and existing[name] != line:
+            raise ValueError(f"Existing Procfile entry for {name}.")
+    if text != before:
+        changes[procfile] = text
+
+
+def _worker_files(
     changes: dict[Path, str], base: Path, layout: str, key: str, *, installed: bool
 ) -> tuple[str, str]:
     name = key.split("-")[0]
     package = base.name
-    procfile = base / "cli" / "Procfile"
-    broker = task_recipes.BROKERS[key]
-    source = task_recipes.adapter(broker)
-    if broker.worker:
-        for file, text in task_recipes.entrypoints(broker).items():
-            _new(changes, base / "cli" / file, text, installed=installed)
-        before = changes.get(procfile) or _read(procfile)
-        after = task_recipes.processes(before, package, broker, installed=installed)
-        if after != before:
-            changes[procfile] = after
-    section = "stream" if name == "faststream" else name
+    section = {"faststream": "stream", "aiogram": "bot"}.get(name, name)
     parts = ("health", section) if layout == "modular" else (section, "health")
+    module = ".".join(parts)
     feature = base / "apps" / parts[0]
     handler = feature / f"{parts[1]}.py"
     if not (feature / "__init__.py").exists():
         changes[feature / "__init__.py"] = ""
-    example = task_recipes.handler(broker)
+    if name == "aiogram":
+        example = template("bot_handler").substitute()
+        source = template("aiogram").substitute(handler=module)
+        test = template("test_aiogram").substitute(package=package)
+        entrypoints = {"bot.py": template("bot").substitute()}
+        commands = {"bot": f"python -m {package}.cli.bot"}
+    else:
+        broker = task_recipes.BROKERS[key]
+        example = task_recipes.handler(broker)
+        source = task_recipes.adapter(broker)
+        test = task_recipes.test_source(package, broker, f"{package}.apps.{module}")
+        entrypoints = task_recipes.entrypoints(broker)
+        commands = task_recipes.processes(package, broker) if broker.worker else {}
     _new(changes, handler, example, installed=installed)
-    module = f"{package}.apps.{parts[0]}.{parts[1]}"
-    test = task_recipes.test_source(package, broker, module)
+    for file, text in entrypoints.items():
+        _new(changes, base / "cli" / file, text, installed=installed)
+    if commands:
+        _processes(changes, base, commands, installed=installed)
     return source, test
 
 
@@ -202,12 +225,21 @@ def integration_files(
     for key in dict.fromkeys(additions):
         name = key.split("-")[0]
         installed = key in current
-        if key in task_recipes.BROKERS:
-            source, test = _task_files(changes, base, layout, key, installed=installed)
+        if key == "aiogram" or key in task_recipes.BROKERS:
+            source, test = _worker_files(changes, base, layout, key, installed=installed)
         else:
             source = template(name).substitute()
             test = ""
-            if name in {"ratelimit", "cache", "redis", "db", "aiohttp", "grpc", "httpx", "qdrant"}:
+            if name in {
+                "ratelimit",
+                "cache",
+                "redis",
+                "db",
+                "aiohttp",
+                "grpc",
+                "httpx",
+                "qdrant",
+            }:
                 test = template(f"test_{name}").substitute(package=package)
         _new(changes, directory / f"{name}.py", source, installed=installed)
         if test and tests.is_dir():

@@ -140,7 +140,7 @@ jobs:
           papilio new addons-demo
           cd addons-demo
           papilio add tools numeric
-          papilio add integration db aiohttp grpc httpx taskiq faststream celery
+          papilio add integration db aiogram aiohttp grpc httpx taskiq faststream celery
           papilio add cache layered
           papilio add ratelimit redis
           papilio doctor

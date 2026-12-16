@@ -179,7 +179,7 @@ def entrypoints(broker: Broker) -> dict[str, str]:
     }
 
 
-def processes(text: str, package: str, broker: Broker, *, installed: bool) -> str:
+def processes(package: str, broker: Broker) -> dict[str, str]:
     engine = broker.engine
     target = f"{package}.cli.{engine}_worker"
     if engine == "taskiq":
@@ -194,14 +194,7 @@ def processes(text: str, package: str, broker: Broker, *, installed: bool) -> st
         }
     else:
         commands = {engine: f"papilio-faststream worker run {target}:app"}
-    existing = {line.partition(":")[0].strip(): line for line in text.splitlines()}
-    for name, command in commands.items():
-        line = f"{name}: {command}"
-        if name not in existing:
-            text = text.rstrip("\n") + "\n" + line + "\n"
-        elif not installed and existing[name] != line:
-            raise ValueError(f"Existing Procfile entry for {name}.")
-    return text
+    return commands
 
 
 def test_source(package: str, broker: Broker, feature: str) -> str:

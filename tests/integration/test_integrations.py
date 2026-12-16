@@ -30,12 +30,13 @@ def test_basic_starter_has_no_optional_providers(tmp_path: Path) -> None:
             "papilio-redis",
             "papilio-cache",
             "papilio-tasks",
+            "aiogram",
             "aiohttp",
             "httpx",
             "grpcio",
         }
     )
-    for name in ("db", "cache", "redis", "taskiq"):
+    for name in ("db", "cache", "redis", "taskiq", "aiogram", "ratelimit"):
         assert f"{name}:" not in (root / "config.yml").read_text()
     assert not list(root.rglob("test_database*.py"))
     assert not doctor(root)
@@ -55,6 +56,7 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
     sources = root / "src/orders"
     bindings = (sources / "platform/installed.py").read_text()
     for name in (
+        "aiogram",
         "aiohttp",
         "httpx",
         "grpc",
@@ -75,9 +77,13 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
         assert f"{name}:" in (root / "config.yml").read_text()
     assert (root / "config.yml").read_bytes() == (root / "config.example.yml").read_bytes()
     assert not doctor(root)
+    assert (sources / "cli/bot.py").is_file()
+    assert "bot: python -m orders.cli.bot" in (sources / "cli/Procfile").read_text()
+    assert "token" not in (root / "config.example.yml").read_text().lower()
+    assert "ratelimit_setup.setup(" in bindings
     assert (sources / "cli/faststream_worker.py").is_file()
     assert not (sources / "cli/taskiq_worker.py").exists()
-    for section in ("taskiq", "stream", "celery"):
+    for section in ("taskiq", "stream", "celery", "bot"):
         path = f"health/{section}.py" if layout is Layout.MODULAR else f"{section}/health.py"
         assert (sources / "apps" / path).is_file()
     after = snapshot(root)
