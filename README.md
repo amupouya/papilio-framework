@@ -11,8 +11,8 @@
 ## Run your first app
 
 The starter uses Python 3.13 or 3.14, FastAPI and Dishka.
-Add SQLAlchemy with SQLite using `papilio add db`. The integration commands
-on this branch describe the upcoming release.
+Add SQLAlchemy with SQLite using `papilio add db`. Use
+`papilio-framework>=0.4.0` for the integration commands below.
 
 ```bash
 python -m pip install papilio-framework

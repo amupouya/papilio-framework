@@ -12,7 +12,7 @@
 
 قالب پایه با پایتون ۳.۱۳ یا ۳.۱۴، FastAPI و Dishka اجرا می‌شود.
 با `papilio add db` می‌توانی SQLAlchemy و SQLite را اضافه کنی.
-دستورهای integration در این شاخه مربوط به نسخهٔ در حال توسعه‌اند.
+برای دستورهای integration این راهنما از نسخهٔ ۰٫۴٫۰ یا جدیدتر استفاده کن.
 
 ```bash
 python -m pip install papilio-framework

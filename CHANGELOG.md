@@ -1,10 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+Upgrade with `python -m pip install --upgrade papilio-framework`. Run
+`papilio list integration` to see the available adapters. In a new project,
+preview a selection with `papilio add integration aiohttp grpc aiogram --dry-run`.
+
+**Migration for existing projects** — Upgrading the CLI leaves your project
+files unchanged. Generate a fresh starter with the same name and layout in
+a separate directory, add the integrations you use, then compare and merge
+the manifest, platform, CLI, configuration and tests before running recipes
+in the existing project.
 
 - Start with FastAPI, Dishka, settings and a web process. SQLAlchemy and
-  SQLite now require `papilio add db`. Existing starters need a manual merge
-  with a fresh project before using the new integration registry.
+  SQLite now require `papilio add db`.
 - Add native clients, search, graph, vector and cache providers with
   `papilio add integration`. Shared cache recipes include Redis.
 - Generate Taskiq, FastStream and Celery handlers, producers and explicit
