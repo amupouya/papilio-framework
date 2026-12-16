@@ -8,7 +8,7 @@ from $package.platform.web import create_app
 
 @pytest.mark.anyio
 async def test_web_discovers_feature_and_installs_error_handlers() -> None:
-    app = create_app(Config(name="Example", db=None))
+    app = create_app(Config(name="Example"))
     transport = ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),
@@ -40,7 +40,6 @@ async def test_web_accepts_explicit_routers_and_configurable_discovery() -> None
         name="CLI name",
         fastapi=APIConfig(title="API name", docs_url=None),
         discovery=DiscoveryConfig(roots=()),
-        db=None,
     )
     app = create_app(settings, extra_routers=(router,))
     assert app.title == "API name"

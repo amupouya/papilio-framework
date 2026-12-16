@@ -1,0 +1,3 @@
+    app = transport.RabbitApp(
+        options.url.get_secret_value(), exchange=options.exchange, queue=options.queue
+    )

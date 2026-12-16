@@ -1,0 +1,30 @@
+from typing import cast
+
+from dishka import Provider
+from papilio_db.sqlalchemy.dishka import EngineProvider
+from papilio_db.sqlalchemy.engine import EngineOptions, SessionOptions
+from pydantic import BaseModel, Field, SecretStr
+
+
+class DBConfig(BaseModel):
+    url: SecretStr = SecretStr("sqlite+aiosqlite:///./local.db")
+    pool_size: int | None = Field(default=None, ge=0)
+    max_overflow: int | None = Field(default=None, ge=-1)
+    pool_timeout: float | None = Field(default=None, ge=0)
+    pool_recycle: int | None = Field(default=None, ge=-1)
+    pool_pre_ping: bool | None = None
+    pool_use_lifo: bool | None = None
+    options: dict[str, object] = Field(default_factory=dict)
+    session: SessionOptions | None = None
+
+    def engine_options(self) -> EngineOptions:
+        pool = self.model_dump(exclude={"url", "options", "session"}, exclude_none=True)
+        return cast(EngineOptions, {**self.options, **pool})
+
+
+def provider(options: DBConfig) -> Provider:
+    return EngineProvider(
+        options.url.get_secret_value(),
+        session_options=options.session,
+        **options.engine_options(),
+    )

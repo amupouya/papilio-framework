@@ -6,7 +6,8 @@ from papilio_redis import Client
 from pydantic import SecretStr
 
 from $package.cli.scope import command_scope
-from $package.platform.config import Config, RedisConfig
+from $package.platform.config import Config
+from $package.platform.integrations.redis import RedisConfig
 
 
 def test_redis_client_is_available_through_dishka() -> None:

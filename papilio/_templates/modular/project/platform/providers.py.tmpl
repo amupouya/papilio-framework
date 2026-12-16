@@ -1,12 +1,9 @@
-from collections.abc import Callable, Sequence
-from typing import cast
+from collections.abc import Sequence
 
 from dishka import Provider
-from papilio_db.sqlalchemy.dishka import EngineProvider
-from papilio_tools.discovery import from_path, get, load_modules, objects
+from papilio_tools.discovery import load_modules, objects
 from papilio_tools.settings.dishka import SettingsProvider
 
-from . import integrations
 from .config import Config
 
 
@@ -14,23 +11,10 @@ def providers(config: Config, modules: Sequence[str]) -> list[Provider]:
     settings = SettingsProvider(config)
     if type(config) is not Config:
         settings.alias(type(config), provides=Config)
-    bindings: list[Provider] = [settings]
-    if config.db is not None:
-        db = config.db
-        engine_options = db.engine_options()
-        database = EngineProvider(
-            db.url.get_secret_value(), session_options=db.session, **engine_options
-        )
-        bindings.append(database)
+    bindings = [settings, *config.integration_providers(config.name, config.discovery.roots)]
     features = load_modules(*modules)
     declared = {
         id(provider): provider for module in features for provider in objects(module, Provider)
     }
     bindings.extend(declared.values())
-    names = from_path(integrations, recursive=False)[1:]
-    for module in load_modules(*names):
-        factory = cast(Callable[[Config], Provider | None], get(module, "provider"))
-        binding = factory(config)
-        if binding is not None:
-            bindings.append(binding)
     return bindings

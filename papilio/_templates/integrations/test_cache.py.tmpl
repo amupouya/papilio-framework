@@ -4,13 +4,14 @@ from papilio_api.fastapi import Router
 from papilio_cache import cache
 
 from $package.cli.scope import command_scope
-from $package.platform.config import CacheConfig, Config
+from $package.platform.config import Config
+from $package.platform.integrations.cache import CacheConfig
 from $package.platform.web import create_app
 
 
 @pytest.mark.anyio
 async def test_cache_is_shared_within_each_process_scope() -> None:
-    settings = Config(db=None, redis=None, cache=CacheConfig())
+    settings = Config(cache=CacheConfig())
     calls = 0
 
     @cache.cached

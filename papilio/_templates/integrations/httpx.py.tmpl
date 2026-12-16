@@ -1,0 +1,19 @@
+from collections.abc import AsyncIterator
+
+from dishka import Provider, Scope
+from httpx import AsyncClient
+from pydantic import BaseModel, PositiveFloat
+
+
+class HttpxConfig(BaseModel):
+    timeout: PositiveFloat = 10
+
+
+def provider(options: HttpxConfig) -> Provider:
+    async def session() -> AsyncIterator[AsyncClient]:
+        async with AsyncClient(timeout=options.timeout) as client:
+            yield client
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(session)
+    return bindings

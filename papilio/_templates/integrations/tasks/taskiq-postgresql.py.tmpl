@@ -1,0 +1,6 @@
+    def broker(channel: str) -> transport.PostgresqlBroker:
+        return transport.PostgresqlBroker(
+            options.url.get_secret_value(), channel_name=channel, table_name=options.table
+        )
+
+    app = transport.PostgreSQLApp(channel=options.queue, broker_factory=broker)

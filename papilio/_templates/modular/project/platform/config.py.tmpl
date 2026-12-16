@@ -1,10 +1,11 @@
 from os import getenv
 from pathlib import Path
-from typing import Literal, Self, cast
+from typing import Self
 
-from papilio_db.sqlalchemy.engine import EngineOptions, SessionOptions
-from papilio_tools.settings import Settings, SettingsConfigDict
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from papilio_tools.settings import SettingsConfigDict
+from pydantic import BaseModel, Field, model_validator
+
+from .installed import Integrations
 
 
 class DiscoveryConfig(BaseModel):
@@ -38,40 +39,7 @@ class RunConfig(BaseModel):
         return self
 
 
-class DBConfig(BaseModel):
-    url: SecretStr = SecretStr("sqlite+aiosqlite:///./local.db")
-    pool_size: int | None = Field(default=None, ge=0)
-    max_overflow: int | None = Field(default=None, ge=-1)
-    pool_timeout: float | None = Field(default=None, ge=0)
-    pool_recycle: int | None = Field(default=None, ge=-1)
-    pool_pre_ping: bool | None = None
-    pool_use_lifo: bool | None = None
-    options: dict[str, object] = Field(default_factory=dict)
-    session: SessionOptions | None = None
-
-    def engine_options(self) -> EngineOptions:
-        pool = self.model_dump(exclude={"url", "options", "session"}, exclude_none=True)
-        return cast(EngineOptions, {**self.options, **pool})
-
-
-class RedisConfig(BaseModel):
-    url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
-    max_connections: int | None = Field(default=None, ge=1)
-    socket_timeout: float | None = Field(default=None, ge=0)
-    socket_connect_timeout: float | None = Field(default=None, ge=0)
-    health_check_interval: int = Field(default=0, ge=0)
-    check: bool = False
-
-
-class CacheConfig(BaseModel):
-    backend: Literal["memory", "redis", "layered"] = "memory"
-    ttl: int = Field(default=300, gt=0)
-    local_ttl: int = Field(default=2, gt=0)
-    max_entries: int = Field(default=1024, gt=0)
-    namespace: str | None = Field(default=None, min_length=1)
-
-
-class Config(Settings):
+class Config(Integrations):
     model_config = SettingsConfigDict(
         config_file=Path(getenv("PAPILIO_CONFIG", "config.yml")).expanduser(),
         env_prefix="PAPILIO_",
@@ -83,9 +51,6 @@ class Config(Settings):
     discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
     fastapi: APIConfig = Field(default_factory=APIConfig)
     run: RunConfig = Field(default_factory=RunConfig)
-    db: DBConfig | None = Field(default_factory=DBConfig)
-    redis: RedisConfig | None = None
-    cache: CacheConfig | None = None
 
 
 def load_config() -> Config:

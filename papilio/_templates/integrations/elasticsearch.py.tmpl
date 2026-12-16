@@ -1,0 +1,12 @@
+from dishka import Provider
+from pydantic import BaseModel, SecretStr
+
+
+class ElasticsearchConfig(BaseModel):
+    url: SecretStr
+
+
+def provider(options: ElasticsearchConfig) -> Provider:
+    from papilio_search.elasticsearch.dishka import EngineProvider
+
+    return EngineProvider(options.url.get_secret_value())

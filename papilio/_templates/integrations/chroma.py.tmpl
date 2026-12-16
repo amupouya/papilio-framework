@@ -1,0 +1,17 @@
+from dishka import Provider, Scope
+from pydantic import BaseModel, SecretStr
+
+
+class ChromaConfig(BaseModel):
+    url: SecretStr
+
+
+def provider(options: ChromaConfig) -> Provider:
+    from papilio_vector.chroma import AsyncChroma
+
+    async def store() -> AsyncChroma:
+        return await AsyncChroma.from_url(options.url.get_secret_value())
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(store)
+    return bindings

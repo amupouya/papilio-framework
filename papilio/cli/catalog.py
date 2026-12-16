@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
+
+from .task_recipes import BROKERS, ENGINES
 
 Mode = Literal["bundled", "dependency", "recipe"]
 
@@ -11,6 +13,7 @@ class Capability:
     requirement: str
     description: str
     mode: Mode = "dependency"
+    integration: str = ""
 
 
 def _extras(
@@ -25,7 +28,7 @@ def _extras(
 
 
 _TOOLS = "papilio-tools>=0.4.0,<0.5"
-CATALOG = (
+_PACKAGES = (
     Capability(
         "tools", "discovery", _TOOLS, "Find files, modules and providers at startup.", "bundled"
     ),
@@ -69,6 +72,7 @@ CATALOG = (
         "papilio-redis[dishka]>=0.1.0,<0.2",
         "Wire an app-scoped Client for Redis or Valkey stores and coordination.",
         "recipe",
+        "redis",
     ),
     *_extras(
         "redis",
@@ -98,7 +102,33 @@ CATALOG = (
             "litestar-telemetry",
         ),
     ),
-    Capability("db", "sqlalchemy", "papilio-db[sqlalchemy-dishka]>=6.0.2,<7", "SQLAlchemy."),
+    Capability(
+        "db",
+        "sqlalchemy",
+        "papilio-db[sqlalchemy-dishka]>=6.0.2,<7",
+        "SQLAlchemy engine, sessions and local SQLite.",
+        "recipe",
+        "db",
+    ),
+    Capability(
+        "aiohttp",
+        "client",
+        "aiohttp>=3.12,<4",
+        "Share a ClientSession across requests.",
+        "recipe",
+        "aiohttp",
+    ),
+    Capability(
+        "httpx", "client", "httpx>=0.29,<1", "Share an HTTPX AsyncClient.", "recipe", "httpx"
+    ),
+    Capability(
+        "grpc",
+        "client",
+        "grpcio>=1.70,<2",
+        "Inject a TLS grpc.aio.Channel into stubs.",
+        "recipe",
+        "grpc",
+    ),
     Capability("db", "tortoise", "papilio-db[tortoise-dishka]>=6.0.2,<7", "Tortoise ORM."),
     Capability("db", "oxyde", "papilio-db[oxyde-dishka]>=6.0.2,<7", "Oxyde."),
     *_extras(
@@ -117,6 +147,7 @@ CATALOG = (
         "papilio-cache[dishka,memory]>=0.1.1,<0.2",
         "Wire cache decorators with a memory backend. Add redis for shared caching.",
         "recipe",
+        "cache",
     ),
     *_extras(
         "cache",
@@ -238,51 +269,23 @@ CATALOG = (
         "papilio-tasks",
         ">=4.1.2,<5",
         (
-            "taskiq",
-            "taskiq-zmq",
-            "taskiq-rabbit",
             "taskiq-dishka",
             "taskiq-rabbit-dishka",
-            "taskiq-redis",
-            "taskiq-nats",
-            "taskiq-kafka",
-            "taskiq-sqs",
-            "taskiq-aio-sqs",
-            "taskiq-postgresql",
             "taskiq-postgres-schedule",
-            "taskiq-ydb",
-            "taskiq-service-bus",
             "taskiq-all",
-            "faststream",
             "faststream-cli",
             "faststream-dishka",
-            "faststream-rabbit",
             "faststream-rabbit-dishka",
             "faststream-outbox-postgresql",
             "faststream-outbox-postgresql-dishka",
             "faststream-inbox-postgresql",
             "faststream-inbox-postgresql-dishka",
-            "faststream-redis",
             "faststream-redis-dishka",
-            "faststream-nats",
             "faststream-nats-dishka",
-            "faststream-kafka",
             "faststream-kafka-dishka",
-            "faststream-confluent",
             "faststream-confluent-dishka",
-            "faststream-mqtt",
             "faststream-mqtt-dishka",
             "faststream-all",
-            "celery",
-            "celery-rabbit",
-            "celery-memory",
-            "celery-redis-list",
-            "celery-sqs",
-            "celery-pgmq",
-            "celery-confluent",
-            "celery-gcpubsub",
-            "celery-zookeeper",
-            "celery-azure-storage-queues",
             "celery-cli",
             "celery-gevent",
             "celery-redbeat",
@@ -290,7 +293,6 @@ CATALOG = (
             "celery-results-sqlalchemy",
             "celery-results-s3",
             "celery-pydantic",
-            "all",
         ),
     ),
     Capability("cli", "rich", "papilio-cli>=0.1.0,<0.2", "Papilio terminal presentation."),
@@ -298,30 +300,107 @@ CATALOG = (
 )
 
 
+_WIRED = {
+    ("search", "elasticsearch"): "elasticsearch",
+    ("search", "typesense"): "typesense",
+    ("vector", "qdrant"): "qdrant",
+    ("vector", "chroma"): "chroma",
+    ("graph", "neo4j-dishka"): "neo4j",
+}
+_DEFAULTS = {
+    "redis": "client",
+    "cache": "app",
+    "db": "sqlalchemy",
+    "aiohttp": "client",
+    "httpx": "client",
+    "grpc": "client",
+}
+_TASK_DEFAULTS = {
+    "taskiq": "taskiq-memory",
+    "faststream": "faststream-rabbit",
+    "celery": "celery-memory",
+    "taskiq-redis": "taskiq-redis-list",
+    "faststream-redis": "faststream-redis-list",
+}
+
+
+def _task_entry(name: str) -> Capability:
+    key = _TASK_DEFAULTS.get(name, name)
+    broker = BROKERS[key]
+    extras = ",".join(broker.extras)
+    return Capability(
+        "tasks",
+        name,
+        f"papilio-tasks[{extras}]>=4.1.2,<5",
+        f"Wire {broker.engine} with {broker.transport}.",
+        "recipe",
+        key,
+    )
+
+
+def _wired(entry: Capability) -> Capability:
+    key = _WIRED.get((entry.group, entry.name))
+    return replace(entry, mode="recipe", integration=key) if key else entry
+
+
+CATALOG = tuple(map(_wired, _PACKAGES)) + tuple(
+    _task_entry(key) for key in (*_TASK_DEFAULTS, *BROKERS)
+)
+_INTEGRATIONS = {entry.integration: entry for entry in CATALOG if entry.integration}
+_INTEGRATIONS.update({engine: _task_entry(engine) for engine in ENGINES})
+
+
 def capabilities(group: str | None = None) -> tuple[Capability, ...]:
+    if group == "integration":
+        return tuple(
+            replace(entry, group="integration", name=key) for key, entry in _INTEGRATIONS.items()
+        )
     entries = tuple(entry for entry in CATALOG if group is None or group == entry.group)
     if not entries:
         raise ValueError(f"Unknown capability group {group!r}. Run 'papilio list'.")
     return entries
 
 
-def select(group: str, names: list[str], broker: str | None = None) -> tuple[Capability, ...]:
-    entries = capabilities(group)
-    by_name = {entry.name: entry for entry in entries}
-    if not names and group == "redis":
-        names = ["client"]
-    if not names and group == "cache":
-        names = ["app"]
+def _options(group: str, names: list[str], broker: str | None) -> tuple[str, list[str]]:
+    if group == "integration" and broker is not None:
+        group = "tasks"
+    if group == "tasks" and names == ["all"]:
+        names = list(ENGINES)
+    if group in _INTEGRATIONS and group not in _DEFAULTS:
+        if group in ENGINES:
+            group, names = "tasks", [group] if not names else [f"{group}-{name}" for name in names]
+        elif not names:
+            group, names = "integration", [group]
+    if not names and group in _DEFAULTS:
+        names = [_DEFAULTS[group]]
+    if group == "integration" and names == ["all"]:
+        names = [name for name in _INTEGRATIONS if "-" not in name]
     if not names:
         raise ValueError(f"Select an option from 'papilio list {group}'.")
+    return group, names
+
+
+def select(group: str, names: list[str], broker: str | None = None) -> tuple[Capability, ...]:
+    group, names = _options(group, names, broker)
     if broker is not None:
-        if group != "tasks" or len(names) != 1:
+        if group != "tasks" or len(names) != 1 or names[0] not in ENGINES:
             raise ValueError("Select exactly one task engine when using --broker.")
+        if broker == "redis" and names[0] == "celery":
+            broker = "redis-list"
         names = [f"{names[0]}-{broker}"]
+    entries = capabilities(group)
+    by_name = {entry.name: entry for entry in entries}
     if names == ["all"] and group == "tools":
         return entries
     missing = [name for name in names if name not in by_name]
     if missing:
         detail = ", ".join(missing)
         raise ValueError(f"Unknown {group} option: {detail}. Run 'papilio list {group}'.")
-    return tuple(by_name[name] for name in dict.fromkeys(names))
+    chosen = tuple(by_name[name] for name in dict.fromkeys(names))
+    backends = {"memory", "redis", "layered"}.intersection(names)
+    if group == "cache" and backends:
+        if len(backends) > 1:
+            raise ValueError("Choose one cache backend.")
+        shared = (_INTEGRATIONS["redis"],) if "redis" in names or "layered" in names else ()
+        return (by_name["app"], *shared, *chosen)
+    return chosen

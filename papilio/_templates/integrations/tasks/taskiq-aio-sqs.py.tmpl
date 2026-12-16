@@ -1,0 +1,6 @@
+    def broker(queues: tuple[str, ...]) -> SQSBroker:
+        return SQSBroker(queues[0], region_name=options.region).with_queues(
+            *(SQSQueue(name=q, is_fifo=q.endswith(".fifo")) for q in queues[1:])
+        )
+
+    app = transport.SQSApp(queue=options.queue, broker_factory=broker)

@@ -7,23 +7,19 @@ from papilio_cache.layered import open_layered_cache
 from papilio_cache.redis import RedisCache
 from papilio_redis import Client
 
-from ..config import Config
+from .cache import CacheConfig
+from .redis import RedisConfig
 
 
-def provider(config: Config) -> Provider | None:
-    options = config.cache
-    if options is None or options.backend == "memory":
-        return None
-
-    redis_options = config.redis
-    if redis_options is None:
+def provider(options: CacheConfig, redis: RedisConfig | None, name: str) -> Provider:
+    if redis is None:
         raise ValueError("Configure redis.url for the selected cache backend.")
-    if options.backend == "layered" and redis_options.max_connections == 1:
+    if options.backend == "layered" and redis.max_connections == 1:
         raise ValueError("The layered cache needs a Redis connection for invalidation.")
 
     bindings = Provider(scope=Scope.APP)
     ttl = timedelta(seconds=options.ttl)
-    namespace = options.namespace or config.name
+    namespace = options.namespace or name
 
     async def open_backend(client: Client[bytes]) -> AsyncGenerator[CacheBackend]:
         if options.backend == "layered":

@@ -15,8 +15,9 @@ def test_tools_distinguish_base_and_extras() -> None:
 
 def test_select_resolves_native_broker_choices() -> None:
     (entry,) = select("tasks", ["taskiq"], "redis")
-    assert Requirement(entry.requirement).extras == {"taskiq-redis"}
-    assert entry.mode == "dependency"
+    assert Requirement(entry.requirement).extras == {"taskiq-redis", "taskiq-dishka"}
+    assert entry.mode == "recipe"
+    assert entry.integration == "taskiq-redis-list"
 
 
 def test_groups_are_individually_selectable() -> None:

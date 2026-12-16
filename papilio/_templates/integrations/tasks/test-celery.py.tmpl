@@ -1,0 +1,14 @@
+import pytest
+from papilio_tasks.celery.brokers.memory import InMemoryApp
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.celery import CeleryConfig
+
+
+@pytest.mark.anyio
+async def test_celery_discovers_and_executes_health_task() -> None:
+    async with command_scope(Config(celery=CeleryConfig())) as scope:
+        app = await scope.get(InMemoryApp)
+        task = app.tasks["$feature.ping"]
+        assert task.delay().get(timeout=5) == "ok"

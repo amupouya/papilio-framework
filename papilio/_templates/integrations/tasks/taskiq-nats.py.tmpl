@@ -1,0 +1,4 @@
+    def broker(*, subject: str) -> transport.NatsBroker:
+        return transport.NatsBroker(options.url.get_secret_value(), subject=subject)
+
+    app = transport.NatsApp(subject=options.queue, broker_factory=broker)

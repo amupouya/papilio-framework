@@ -1,0 +1,26 @@
+from collections.abc import AsyncIterator
+
+from dishka import Provider, Scope
+from pydantic import BaseModel, SecretStr
+
+
+class QdrantConfig(BaseModel):
+    url: SecretStr | None = None
+    api_key: SecretStr | None = None
+
+
+def provider(options: QdrantConfig) -> Provider:
+    from papilio_vector.qdrant import AsyncQdrant
+
+    async def store() -> AsyncIterator[AsyncQdrant]:
+        if options.url is None:
+            client = AsyncQdrant.memory()
+        else:
+            key = options.api_key.get_secret_value() if options.api_key else None
+            client = AsyncQdrant.from_url(options.url.get_secret_value(), api_key=key)
+        async with client:
+            yield client
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(store)
+    return bindings

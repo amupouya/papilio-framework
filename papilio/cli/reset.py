@@ -25,6 +25,8 @@ def _templates(source: Traversable, prefix: Path) -> dict[Path, Traversable]:
 def plan_reset(root: Path, selected: Sequence[Path]) -> dict[Path, str]:
     starter = read_starter(root)
     platform = root / "src" / starter.package / "platform"
+    if not (platform / "installed.py").is_file():
+        raise ValueError("Compare platform/installed.py with a fresh project before resetting.")
     source = files("papilio").joinpath("_templates", "modular", "project", "platform")
     prefix = Path()
     templates = _templates(source, prefix)

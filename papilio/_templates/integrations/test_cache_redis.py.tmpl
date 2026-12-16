@@ -1,0 +1,31 @@
+from os import getenv
+from typing import Literal
+from uuid import uuid4
+
+import pytest
+from papilio_cache import CacheBackend
+from pydantic import SecretStr
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.cache import CacheConfig
+from $package.platform.integrations.redis import RedisConfig
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("backend", ["redis", "layered"])
+async def test_shared_cache_survives_scope_shutdown(backend: Literal["redis", "layered"]) -> None:
+    url = getenv("PAPILIO_TEST_REDIS_URL")
+    if url is None:
+        pytest.skip("Set PAPILIO_TEST_REDIS_URL to an isolated Redis or Valkey instance.")
+    settings = Config(
+        redis=RedisConfig(url=SecretStr(url)),
+        cache=CacheConfig(backend=backend, namespace=uuid4().hex, ttl=30),
+    )
+    async with command_scope(settings) as scope:
+        writer = await scope.get(CacheBackend)
+        assert await writer.add_many({"probe": 12}) == 1
+    async with command_scope(settings) as scope:
+        reader = await scope.get(CacheBackend)
+        assert list(await reader.get_many(["probe"])) == [12]
+        assert await reader.delete("probe")

@@ -1,0 +1,5 @@
+    def broker() -> transport.ZeroMQBroker:
+        endpoint = options.url.get_secret_value()
+        return transport.ZeroMQBroker(zmq_pub_host=endpoint, zmq_sub_host=endpoint)
+
+    app = transport.ZeroMQApp(broker_factory=broker)

@@ -7,12 +7,10 @@ name = "$project"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-    "aiosqlite>=0.20,<1",
     "dishka>=1.10.1,<2",
     "honcho>=2,<3",
     "papilio-api[fastapi-dishka]>=0.1.4,<0.2",
     "papilio-cli>=0.1.0,<0.2",
-    "papilio-db[sqlalchemy-dishka]>=6.0.2,<7",
     "papilio-tools[settings-dishka,settings-yaml]>=0.4.0,<0.5",
     "typer>=0.27,<1",
     "uvicorn>=0.38,<1",
@@ -34,6 +32,7 @@ addopts = "--import-mode=importlib --strict-markers"
 
 [tool.papilio]
 layout = "$layout"
+integrations = []
 package = "$package"
 
 [tool.ruff]

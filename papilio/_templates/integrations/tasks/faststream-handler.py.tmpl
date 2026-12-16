@@ -1,0 +1,19 @@
+from logging import getLogger
+
+import $module as transport
+from pydantic import BaseModel
+
+
+class HealthProbe(BaseModel):
+    request_id: str
+
+
+probe = transport.${prefix}Event(
+    HealthProbe, name="health.probe", $destination
+)
+router = transport.${prefix}Router($options)
+
+
+@router.subscriber(probe)
+async def record_probe(event: HealthProbe) -> None:
+    getLogger(__name__).info("Received health probe %s", event.request_id)

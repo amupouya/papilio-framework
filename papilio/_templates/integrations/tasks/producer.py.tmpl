@@ -1,0 +1,8 @@
+    async def open_producer() -> AsyncIterator[transport.$producer]:
+        app = build(options, roots)
+        async with app.$method() as producer:
+            yield producer
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(open_producer)
+    return bindings

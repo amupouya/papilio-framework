@@ -1,0 +1,12 @@
+from dishka import Provider
+from pydantic import BaseModel, SecretStr
+
+
+class Neo4jConfig(BaseModel):
+    url: SecretStr
+
+
+def provider(options: Neo4jConfig) -> Provider:
+    from papilio_graph.neo4j.dishka import AsyncConnectionProvider
+
+    return AsyncConnectionProvider(options.url.get_secret_value())

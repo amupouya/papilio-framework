@@ -1,0 +1,24 @@
+import pytest
+from aiohttp import ClientSession, web
+from aiohttp.test_utils import TestServer
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.aiohttp import AiohttpConfig
+
+
+@pytest.mark.anyio
+async def test_aiohttp_lifetime() -> None:
+    async def health(request: web.Request) -> web.Response:
+        return web.Response(text="ok")
+
+    app = web.Application()
+    app.router.add_get("/health", health)
+    async with TestServer(app) as server:
+        async with command_scope(Config(aiohttp=AiohttpConfig(timeout=3))) as scope:
+            session = await scope.get(ClientSession)
+            assert session.timeout.total == 3
+            assert session is await scope.get(ClientSession)
+            async with session.get(server.make_url("/health")) as response:
+                assert await response.text() == "ok"
+        assert session.closed

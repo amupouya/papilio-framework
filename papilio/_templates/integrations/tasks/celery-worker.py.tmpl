@@ -1,0 +1,8 @@
+from ..platform.config import load_config
+from ..platform.integrations.celery import build
+
+settings = load_config()
+if settings.celery is None:
+    raise ValueError("Enable celery before starting its worker.")
+
+app = build(settings.celery, settings.discovery.roots)

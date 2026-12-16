@@ -3,7 +3,7 @@ from $package.platform.config import Config
 
 
 def test_health_uses_the_project_name() -> None:
-    health = ReadHealth(Config(name="Example", db=None))
+    health = ReadHealth(Config(name="Example"))
     status = health.read()
 
     assert status.name == "Example"

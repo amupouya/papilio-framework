@@ -132,10 +132,12 @@ def test_add_cache_wires_config_providers_and_execution_once(project: Path) -> N
     config = source / "platform" / "config.py"
     web = source / "platform" / "web.py"
     cli = source / "cli" / "scope.py"
-    assert "cache: CacheConfig | None" in config.read_text(encoding="utf-8")
-    assert "CacheMiddleware" in web.read_text(encoding="utf-8")
-    assert "cache.bind(" in cli.read_text(encoding="utf-8")
-    files = (adapter, manifest, config, web, cli, project / "config.yml")
+    registry = source / "platform/installed.py"
+    assert "cache_setup.provider" in registry.read_text()
+    assert "cache_setup.CacheMiddleware" in registry.read_text()
+    assert "cache_setup.bind" in registry.read_text()
+    assert all("cache" not in path.read_text() for path in (config, web, cli))
+    files = (registry, adapter, manifest, config, web, cli, project / "config.yml")
     before = [path.read_bytes() for path in files]
     rerun = runner.invoke(main, command)
     assert rerun.exit_code == 0, rerun.output
@@ -163,8 +165,8 @@ def test_cache_preserves_custom_python_and_survives_reset(project: Path) -> None
     assert config.read_text() == custom
     result = runner.invoke(main, ["reset", "platform", "--apply", "--path", str(project)])
     assert result.exit_code == 0, result.output
-    assert "cache: CacheConfig | None" in config.read_text()
-    assert "CacheMiddleware" in (package / "platform/web.py").read_text()
+    assert "cache_setup.CacheMiddleware" in (package / "platform/installed.py").read_text()
+    assert "settings.setup_web" in (package / "platform/web.py").read_text()
     assert (package / "platform/integrations/cache.py").is_file()
 
 
@@ -231,7 +233,7 @@ def test_missing_cache_hooks_are_reported_before_writes(project: Path, file: str
     assert not (source / "platform/integrations/cache.py").exists()
 
 
-def test_doctor_checks_shared_adapter_and_preserves_legacy_provider(project: Path) -> None:
+def test_doctor_detects_and_add_restores_missing_shared_adapter(project: Path) -> None:
     runner = CliRunner()
     for group in ("cache", "redis"):
         assert runner.invoke(main, ["add", group, "--path", str(project)]).exit_code == 0
@@ -241,13 +243,9 @@ def test_doctor_checks_shared_adapter_and_preserves_legacy_provider(project: Pat
     (project / "config.yml").write_text("redis: {}\ncache: {backend: redis}\n")
     command = ["doctor", "--path", str(project)]
     assert runner.invoke(main, command).exit_code == 1
-    legacy = integrations / "cache.py"
-    original = "from papilio_cache.redis import RedisCache\n" + legacy.read_text()
-    legacy.write_text(original)
-    assert runner.invoke(main, command).exit_code == 0
     assert runner.invoke(main, ["add", "cache", "--path", str(project)]).exit_code == 0
-    assert not shared.exists()
-    assert legacy.read_text() == original
+    assert shared.is_file()
+    assert runner.invoke(main, command).exit_code == 0
 
 
 def test_add_rejects_linked_config_and_preserves_file_modes(project: Path) -> None:

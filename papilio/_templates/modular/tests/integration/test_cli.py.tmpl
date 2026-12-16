@@ -7,7 +7,7 @@ from $package.platform.config import Config, RunConfig
 
 
 def test_cli_discovers_feature_command_and_runs_its_service() -> None:
-    app = create_cli(Config(db=None))
+    app = create_cli(Config())
     result = CliRunner().invoke(app, ["health", "show"])
 
     assert result.exit_code == 0, result.output
@@ -15,7 +15,7 @@ def test_cli_discovers_feature_command_and_runs_its_service() -> None:
 
 
 def test_missing_procfile_is_reported_on_stderr(tmp_path: Path) -> None:
-    config = Config(db=None, run=RunConfig(procfile=tmp_path / "missing"))
+    config = Config(run=RunConfig(procfile=tmp_path / "missing"))
     result = CliRunner().invoke(create_cli(config), ["run", "web"])
 
     assert result.exit_code == 1

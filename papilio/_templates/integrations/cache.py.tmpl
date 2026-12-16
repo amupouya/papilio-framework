@@ -1,35 +1,46 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import Literal
 
 from dishka import AsyncContainer, Provider
 from papilio_cache import CacheBackend, cache
 from papilio_cache.dishka import CacheProvider
 from papilio_cache.memory import AsyncMemoryCache
-from starlette.types import ASGIApp, Receive, Send
-from starlette.types import Scope as ASGIScope
-
-from ..config import Config
+from pydantic import BaseModel, Field
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 
-def provider(config: Config) -> Provider | None:
-    options = config.cache
-    if options is None or options.backend != "memory":
-        return None
+class CacheConfig(BaseModel):
+    backend: Literal["memory", "redis", "layered"] = "memory"
+    ttl: int = Field(default=300, gt=0)
+    local_ttl: int = Field(default=2, gt=0)
+    max_entries: int = Field(default=1024, gt=0)
+    namespace: str | None = Field(default=None, min_length=1)
+
+
+def provider(options: CacheConfig) -> Provider:
     ttl = timedelta(seconds=options.ttl)
     memory = AsyncMemoryCache[object](max_entries=options.max_entries, ttl=ttl)
     return CacheProvider(memory, provides=CacheBackend)
 
 
-async def resolve_cache(container: AsyncContainer, config: Config) -> CacheBackend | None:
-    return None if config.cache is None else await container.get(CacheBackend)
+@asynccontextmanager
+async def bind(container: AsyncContainer, enabled: bool) -> AsyncIterator[None]:
+    backend = await container.get(CacheBackend) if enabled else None
+    with cache.bind(backend):
+        yield
 
 
 class CacheMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
-        self._app = app
+    def __init__(self, app: ASGIApp, container: AsyncContainer, enabled: bool) -> None:
+        self.app = app
+        self.container = container
+        self.enabled = enabled
 
-    async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
-        if scope["type"] in {"http", "websocket"}:
-            with cache.bind(scope["app"].state.papilio_cache):
-                await self._app(scope, receive, send)
-        else:
-            await self._app(scope, receive, send)
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+        async with bind(self.container, self.enabled):
+            await self.app(scope, receive, send)

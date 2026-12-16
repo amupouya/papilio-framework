@@ -1,0 +1,29 @@
+import grpc
+import pytest
+from grpc import aio
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.grpc import GrpcConfig
+
+
+@pytest.mark.anyio
+async def test_grpc_lifetime() -> None:
+    async def echo(request: bytes, context: aio.ServicerContext) -> bytes:
+        return request
+
+    handler = grpc.unary_unary_rpc_method_handler(echo)
+    service = grpc.method_handlers_generic_handler("Probe", {"Echo": handler})
+    server = aio.server()
+    server.add_generic_rpc_handlers((service,))
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        config = Config(grpc=GrpcConfig(target=f"127.0.0.1:{port}", tls=False))
+        async with command_scope(config) as scope:
+            channel = await scope.get(aio.Channel)
+            assert channel is await scope.get(aio.Channel)
+            assert await channel.unary_unary("/Probe/Echo")(b"ok", timeout=5) == b"ok"
+        assert channel.get_state() == grpc.ChannelConnectivity.SHUTDOWN
+    finally:
+        await server.stop(None)

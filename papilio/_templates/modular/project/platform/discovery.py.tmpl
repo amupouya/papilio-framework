@@ -1,8 +1,6 @@
 from collections.abc import Sequence
-from importlib.util import find_spec
-from types import ModuleType
 
-from papilio_tools.discovery import from_path, load_module, load_modules
+from papilio_tools.discovery import from_path, load_modules
 
 
 def feature_modules(roots: Sequence[str], *sections: str) -> dict[str, list[str]]:
@@ -17,13 +15,3 @@ def feature_modules(roots: Sequence[str], *sections: str) -> dict[str, list[str]
                 if section in parts:
                     names[name] = None
     return {section: list(names) for section, names in matches.items()}
-
-
-def cache_integration(*, enabled: bool) -> ModuleType | None:
-    """Load the optional adapter once when composing the process."""
-    name = f"{__package__}.integrations.cache"
-    if find_spec(name) is not None:
-        return load_module(name)
-    if enabled:
-        raise ValueError("Cache settings require papilio add cache.")
-    return None

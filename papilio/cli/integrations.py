@@ -1,0 +1,211 @@
+"""Render explicit application wiring for the selected integrations."""
+
+from collections.abc import Mapping, Sequence
+from importlib.resources import files
+from pathlib import Path
+from string import Template
+from typing import cast
+
+from . import task_recipes
+
+DEFAULTS: dict[str, dict[str, object]] = {
+    "db": {"url": "sqlite+aiosqlite:///./local.db"},
+    "redis": {"url": "redis://127.0.0.1:6379/0"},
+    "cache": {"backend": "memory", "ttl": 300},
+    "aiohttp": {"timeout": 10},
+    "httpx": {"timeout": 10},
+    "grpc": {"target": "localhost:50051", "tls": True},
+    "elasticsearch": {"url": "http://127.0.0.1:9200"},
+    "typesense": {"url": "http://127.0.0.1:8108", "api_key": ""},
+    "neo4j": {"url": "bolt://localhost:7687"},
+    "qdrant": {},
+    "chroma": {"url": "http://127.0.0.1:8000"},
+}
+
+
+def template(name: str) -> Template:
+    path = files("papilio").joinpath("_templates", "integrations", f"{name}.py.tmpl")
+    source = path.read_text(encoding="utf-8")
+    return Template(source)
+
+
+def config_type(name: str) -> str:
+    default = name.capitalize()
+    return {"db": "DB", "taskiq": "Taskiq", "faststream": "FastStream"}.get(
+        name, default
+    ) + "Config"
+
+
+def installed_source(selected: Sequence[str]) -> str:
+    names = sorted(key.split("-")[0] for key in selected)
+    shared = "cache" in names and "redis" in names
+    modules = sorted([*names, "cache_redis"]) if shared else names
+    imports = [f"from .integrations import {name} as {name}_setup" for name in modules]
+    fields: list[str] = []
+    providers = ["        bindings: list[Provider] = []"]
+    for name in names:
+        model = f"{name}_setup.{config_type(name)}"
+        default = f"Field(default_factory={model})" if name == "db" else "None"
+        fields.append(f"    {name}: {model} | None = {default}")
+        providers.append(f"        if self.{name} is not None:")
+        if name == "cache":
+            providers.extend(
+                [
+                    '            if self.cache.backend == "memory":',
+                    "                bindings.append(cache_setup.provider(self.cache))",
+                    "            else:",
+                    "                bindings.append(cache_redis_setup.provider("
+                    "self.cache, self.redis, name))"
+                    if shared
+                    else '                raise ValueError("Run papilio add redis first.")',
+                ]
+            )
+        else:
+            args = f"self.{name}, roots" if name in task_recipes.ENGINES else f"self.{name}"
+            providers.append(f"            bindings.append({name}_setup.provider({args}))")
+    providers.append("        return bindings")
+    caching = "cache" in names
+    return template("installed").substitute(
+        null_import="" if caching else ", nullcontext",
+        field_import="\nfrom pydantic import Field" if "db" in names else "",
+        imports="\n" + "\n".join(imports) + "\n" if imports else "",
+        fields="\n".join(fields) + "\n" if fields else "",
+        providers="\n".join(providers) if names else "        return []",
+        web=(
+            "        app.add_middleware(\n"
+            "            cache_setup.CacheMiddleware, container=container, "
+            "enabled=self.cache is not None\n"
+            "        )"
+            if caching
+            else "        pass"
+        ),
+        command=(
+            "        return cache_setup.bind(container, self.cache is not None)"
+            if caching
+            else "        return nullcontext()"
+        ),
+    )
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _new(changes: dict[Path, str], path: Path, text: str, *, installed: bool) -> None:
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Expected a regular integration file: {path}")
+    if not path.exists():
+        changes[path] = text
+    elif not installed and _read(path) != text:
+        raise ValueError(f"Existing file conflicts with this integration: {path}")
+
+
+def _check_starter(base: Path, current: Sequence[str]) -> None:
+    platform = base / "platform"
+    registry = platform / "installed.py"
+    if not registry.is_file() or _read(registry) != installed_source(current):
+        raise ValueError("Missing or edited platform/installed.py. Compare with a fresh starter.")
+    for path, hook in (
+        (platform / "config.py", "Integrations"),
+        (platform / "providers.py", "integration_providers"),
+        (platform / "web.py", "setup_web"),
+        (base / "cli/scope.py", "command_context"),
+    ):
+        if not path.is_file() or hook not in _read(path):
+            raise ValueError(f"Missing integration hook in {path.relative_to(base)}.")
+
+
+def _task_files(
+    changes: dict[Path, str], base: Path, layout: str, key: str, *, installed: bool
+) -> tuple[str, str]:
+    name = key.split("-")[0]
+    package = base.name
+    procfile = base / "cli" / "Procfile"
+    broker = task_recipes.BROKERS[key]
+    source = task_recipes.adapter(broker)
+    if broker.worker:
+        for file, text in task_recipes.entrypoints(broker).items():
+            _new(changes, base / "cli" / file, text, installed=installed)
+        before = changes.get(procfile) or _read(procfile)
+        after = task_recipes.processes(before, package, broker, installed=installed)
+        if after != before:
+            changes[procfile] = after
+    section = "stream" if name == "faststream" else name
+    parts = ("health", section) if layout == "modular" else (section, "health")
+    feature = base / "apps" / parts[0]
+    handler = feature / f"{parts[1]}.py"
+    if not (feature / "__init__.py").exists():
+        changes[feature / "__init__.py"] = ""
+    example = task_recipes.handler(broker)
+    _new(changes, handler, example, installed=installed)
+    module = f"{package}.apps.{parts[0]}.{parts[1]}"
+    test = task_recipes.test_source(package, broker, module)
+    return source, test
+
+
+def integration_files(
+    root: Path,
+    package: str,
+    layout: str,
+    current: Sequence[str],
+    selected: Sequence[str],
+    additions: Sequence[str],
+) -> dict[Path, str]:
+    base = root / "src" / package
+    platform = base / "platform"
+    directory = platform / "integrations"
+    registry = platform / "installed.py"
+    _check_starter(base, current)
+    changes: dict[Path, str] = {}
+    if selected != current:
+        changes[registry] = installed_source(selected)
+    tests = root / "tests" / "integration"
+    for key in dict.fromkeys(additions):
+        name = key.split("-")[0]
+        installed = key in current
+        if key in task_recipes.BROKERS:
+            source, test = _task_files(changes, base, layout, key, installed=installed)
+        else:
+            source = template(name).substitute()
+            test = ""
+            if name in {"cache", "redis", "db", "aiohttp", "grpc", "httpx", "qdrant"}:
+                test = template(f"test_{name}").substitute(package=package)
+        _new(changes, directory / f"{name}.py", source, installed=installed)
+        if test and tests.is_dir():
+            _new(changes, tests / f"test_{name}.py", test, installed=installed)
+        if name == "db" and (tests.parent / "unit").is_dir():
+            unit = tests.parent / "unit" / "test_database_config.py"
+            content = template("test_database_config").substitute(package=package)
+            _new(changes, unit, content, installed=installed)
+    pair = {"cache", "redis"}
+    if pair.issubset(selected) and pair.intersection(additions):
+        installed = pair.issubset(current)
+        shared = template("cache_redis").substitute()
+        _new(changes, directory / "cache_redis.py", shared, installed=installed)
+        if tests.is_dir():
+            test = template("test_cache_redis").substitute(package=package)
+            _new(changes, tests / "test_cache_redis.py", test, installed=installed)
+    return changes
+
+
+def read_selection(settings: Mapping[str, object]) -> list[str]:
+    value = settings.get("integrations")
+    if not isinstance(value, list):
+        raise ValueError(
+            "This starter predates optional integrations. Compare platform, cli/scope.py "
+            "and [tool.papilio] with a fresh project before adding integrations."
+        )
+    keys = cast(list[object], value)
+    return merge_selection([], keys)
+
+
+def merge_selection(current: Sequence[str], additions: Sequence[object]) -> list[str]:
+    selected: dict[str, str] = {}
+    for key in (*current, *additions):
+        if not isinstance(key, str) or key not in DEFAULTS and key not in task_recipes.BROKERS:
+            raise ValueError(f"Unknown integration: {key!r}.")
+        name = key.split("-")[0]
+        if selected.setdefault(name, key) != key:
+            raise ValueError(f"Choose one {name} broker per application.")
+    keys = selected.values()
+    return sorted(keys)

@@ -1,0 +1,24 @@
+from collections.abc import AsyncIterator
+
+from dishka import Provider, Scope
+from grpc import aio, ssl_channel_credentials
+from pydantic import BaseModel, Field
+
+
+class GrpcConfig(BaseModel):
+    target: str = Field(min_length=1)
+    tls: bool = True
+
+
+def provider(options: GrpcConfig) -> Provider:
+    async def channel() -> AsyncIterator[aio.Channel]:
+        if options.tls:
+            client = aio.secure_channel(options.target, ssl_channel_credentials())
+        else:
+            client = aio.insecure_channel(options.target)
+        async with client:
+            yield client
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(channel)
+    return bindings

@@ -8,7 +8,7 @@ from papilio_api.fastapi.dependencies.dishka import setup_dishka
 from papilio_tools.discovery import load_modules, objects
 
 from .config import Config, load_config
-from .discovery import cache_integration, feature_modules
+from .discovery import feature_modules
 from .providers import providers
 
 
@@ -23,20 +23,12 @@ def create_app(
     discovery = settings.discovery
     modules = feature_modules(discovery.roots, discovery.api, discovery.providers)
     bindings = providers(settings, modules[discovery.providers])
-    adapter = cache_integration(enabled=settings.cache is not None)
     container = make_async_container(*bindings, *extra_providers)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with container:
-            if adapter is None:
-                yield
-                return
-            app.state.papilio_cache = await adapter.resolve_cache(container, settings)
-            try:
-                yield
-            finally:
-                app.state.papilio_cache = None
+            yield
 
     options = settings.fastapi
     app = FastAPI(
@@ -58,6 +50,5 @@ def create_app(
     for router in routers.values():
         app.include_router(router)
     setup_dishka(container, app)
-    if adapter is not None:
-        app.add_middleware(adapter.CacheMiddleware)
+    settings.setup_web(app, container)
     return app

@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from $package.platform.config import Config, DBConfig
+from $package.platform.config import Config
+from $package.platform.integrations.db import DBConfig
 
 
 def test_database_defaults_to_local_sqlite_and_native_options(

@@ -140,12 +140,14 @@ jobs:
           papilio new addons-demo
           cd addons-demo
           papilio add tools numeric
-          papilio add redis
+          papilio add integration db aiohttp grpc httpx taskiq faststream celery
+          papilio add cache layered
           papilio doctor
           python -m pip install --group test .
           python -c 'from papilio_tools import numeric; assert numeric.sum(numeric.array([2, 4], dtype=numeric.i32)) == 6'
-          python -m pytest tests/integration/test_redis.py
+          python -m pytest tests/integration tests/unit
         env:
+          PAPILIO_REDIS__URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
           PAPILIO_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/0
 
   publish-package:

@@ -6,7 +6,8 @@ from papilio_db.sqlalchemy.engine import AsyncAdaptedQueuePool
 from pydantic import SecretStr
 
 from $package.cli.scope import command_scope
-from $package.platform.config import Config, DBConfig
+from $package.platform.config import Config
+from $package.platform.integrations.db import DBConfig
 
 
 def test_native_engine_provider_opens_and_closes_a_sqlite_session() -> None:

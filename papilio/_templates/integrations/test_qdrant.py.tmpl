@@ -1,0 +1,14 @@
+import pytest
+from papilio_vector.qdrant import AsyncQdrant
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.qdrant import QdrantConfig
+
+
+@pytest.mark.anyio
+async def test_in_memory_vector_client() -> None:
+    async with command_scope(Config(qdrant=QdrantConfig())) as scope:
+        store = await scope.get(AsyncQdrant)
+        result = await store.native.get_collections()
+        assert result.collections == []

@@ -74,6 +74,9 @@ def list_capabilities(group: Annotated[str | None, typer.Argument()] = None) -> 
         for entry in entries:
             groups[entry.group] = groups.get(entry.group, 0) + 1
         overview = [(name, str(size), f"papilio list {name}") for name, size in groups.items()]
+        integrations = capabilities("integration")
+        count = len(integrations)
+        overview.insert(0, ("integration", str(count), "papilio list integration"))
         summary = table(("Group", "Options", "Explore"), overview, title="Capabilities")
         terminal.out.print(summary)
         return

@@ -1,0 +1,11 @@
+    def client() -> transport.ServiceBusClient:
+        return transport.ServiceBusClient.from_connection_string(options.url.get_secret_value())
+
+    def broker(
+        destinations: tuple[transport.Destination, ...], source: transport.Source | None
+    ) -> transport.ServiceBusBroker:
+        return transport.ServiceBusBroker(client, destinations=destinations, source=source)
+
+    app = transport.ServiceBusApp(
+        destination=transport.Queue(options.queue), broker_factory=broker
+    )

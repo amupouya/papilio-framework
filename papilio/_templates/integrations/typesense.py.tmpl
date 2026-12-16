@@ -1,0 +1,15 @@
+from dishka import Provider
+from pydantic import BaseModel, SecretStr
+
+
+class TypesenseConfig(BaseModel):
+    url: SecretStr
+    api_key: SecretStr
+
+
+def provider(options: TypesenseConfig) -> Provider:
+    from papilio_search.typesense.dishka import EngineProvider
+
+    return EngineProvider(
+        options.url.get_secret_value(), api_key=options.api_key.get_secret_value()
+    )

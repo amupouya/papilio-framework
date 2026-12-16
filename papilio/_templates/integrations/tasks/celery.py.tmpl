@@ -1,0 +1,10 @@
+    def open_app() -> Iterator[transport.${prefix}App]:
+        app = build(options, roots)
+        try:
+            yield app
+        finally:
+            app.close()
+
+    bindings = Provider(scope=Scope.APP)
+    bindings.provide(open_app)
+    return bindings

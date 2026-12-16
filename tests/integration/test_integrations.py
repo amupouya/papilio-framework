@@ -1,0 +1,169 @@
+from pathlib import Path
+from tomllib import loads
+
+import pytest
+from packaging.requirements import Requirement
+from typer.testing import CliRunner
+
+from papilio.cli import main
+from papilio.cli.catalog import select
+from papilio.cli.changes import apply_changes
+from papilio.cli.layouts import Layout
+from papilio.cli.new import create_project
+from papilio.cli.project import doctor, plan_add
+from papilio.cli.task_recipes import BROKERS
+
+
+def snapshot(root: Path) -> dict[Path, bytes]:
+    return {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+
+def test_basic_starter_has_no_optional_providers(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    project = loads((root / "pyproject.toml").read_text())
+    assert project["tool"]["papilio"]["integrations"] == []
+    packages = {Requirement(dep).name for dep in project["project"]["dependencies"]}
+    assert packages.isdisjoint(
+        {
+            "papilio-db",
+            "aiosqlite",
+            "papilio-redis",
+            "papilio-cache",
+            "papilio-tasks",
+            "aiohttp",
+            "httpx",
+            "grpcio",
+        }
+    )
+    for name in ("db", "cache", "redis", "taskiq"):
+        assert f"{name}:" not in (root / "config.yml").read_text()
+    assert not list(root.rglob("test_database*.py"))
+    assert not doctor(root)
+
+
+@pytest.mark.parametrize("layout", Layout)
+def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> None:
+    root = create_project("orders", tmp_path / "demo", layout)
+    runner = CliRunner()
+    command = ["add", "integration", "all", "--path", str(root)]
+    before = snapshot(root)
+    result = runner.invoke(main, [*command, "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "installed.py" in result.output and snapshot(root) == before
+    result = runner.invoke(main, command)
+    assert result.exit_code == 0, result.output
+    sources = root / "src/orders"
+    bindings = (sources / "platform/installed.py").read_text()
+    for name in (
+        "aiohttp",
+        "httpx",
+        "grpc",
+        "db",
+        "redis",
+        "cache",
+        "taskiq",
+        "faststream",
+        "celery",
+        "neo4j",
+        "chroma",
+        "qdrant",
+        "elasticsearch",
+        "typesense",
+    ):
+        assert (sources / "platform/integrations" / f"{name}.py").is_file()
+        assert f"{name}_setup.provider(" in bindings
+        assert f"{name}:" in (root / "config.yml").read_text()
+    assert (root / "config.yml").read_bytes() == (root / "config.example.yml").read_bytes()
+    assert not doctor(root)
+    assert (sources / "cli/faststream_worker.py").is_file()
+    assert not (sources / "cli/taskiq_worker.py").exists()
+    for section in ("taskiq", "stream", "celery"):
+        path = f"health/{section}.py" if layout is Layout.MODULAR else f"{section}/health.py"
+        assert (sources / "apps" / path).is_file()
+    after = snapshot(root)
+    assert runner.invoke(main, command).exit_code == 0
+    assert snapshot(root) == after
+
+
+@pytest.mark.parametrize("key", BROKERS)
+def test_each_task_broker_builds_native_modules(tmp_path: Path, key: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    broker = BROKERS[key]
+    options = select("tasks", [broker.engine], broker.transport)
+    assert options[0].integration == key
+    assert set(broker.extras) == Requirement(options[0].requirement).extras
+    changes = plan_add(root, options)
+    for path, text in changes.items():
+        if path.suffix == ".py":
+            compile(text, str(path), "exec")
+    apply_changes(root, changes)
+    base = root / "src/orders"
+    adapter = base / "platform/integrations" / f"{broker.engine}.py"
+    assert broker.module in adapter.read_text()
+    assert (root / "tests/integration" / f"test_{broker.engine}.py").is_file()
+    worker = base / "cli" / f"{broker.engine}_worker.py"
+    assert worker.is_file() == broker.worker
+    procfile = (base / "cli/Procfile").read_text()
+    assert (f"{broker.engine}:" in procfile) == broker.worker
+    assert not plan_add(root, options)
+    assert not doctor(root)
+
+
+def test_integrations_preserve_edits_and_reject_broker_switches(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    runner = CliRunner()
+    path = ["--path", str(root)]
+    assert runner.invoke(main, ["add", "taskiq", "--broker", "redis", *path]).exit_code == 0
+    base = root / "src/orders"
+    custom = base / "platform/integrations/taskiq.py"
+    custom.write_text(custom.read_text() + "\n# Local behavior\n")
+    procfile = base / "cli/Procfile"
+    procfile.write_text(procfile.read_text() + "custom: python -V\n")
+    assert runner.invoke(main, ["add", "grpc", *path]).exit_code == 0
+    assert "# Local behavior" in custom.read_text()
+    assert "custom: python -V" in procfile.read_text()
+    before = snapshot(root)
+    error = runner.invoke(main, ["add", "tasks", "taskiq", "--broker", "rabbit", *path])
+    assert error.exit_code == 1 and "one taskiq broker" in error.output
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("backend", ["redis", "layered"])
+def test_cache_backend_is_one_command(tmp_path: Path, backend: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    entries = select("cache", [backend])
+    apply_changes(root, plan_add(root, entries))
+    assert f"backend: {backend}" in (root / "config.yml").read_text()
+    assert not doctor(root)
+    assert not plan_add(root, entries)
+
+
+@pytest.mark.parametrize(
+    "collision",
+    [
+        "platform/installed.py",
+        "platform/integrations/grpc.py",
+        "cli/taskiq_worker.py",
+        "apps/health/taskiq.py",
+        "cli/Procfile",
+    ],
+)
+def test_conflicting_files_abort_entire_batch(tmp_path: Path, collision: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    (root / "src/orders" / collision).write_text("taskiq: custom\n")
+    before = snapshot(root)
+    result = CliRunner().invoke(
+        main, ["add", "integration", "grpc", "taskiq-rabbit", "--path", str(root)]
+    )
+    assert result.exit_code == 1
+    assert snapshot(root) == before
+
+
+def test_pre_integration_starter_refuses_partial_changes(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    manifest = root / "pyproject.toml"
+    manifest.write_text(manifest.read_text().replace("integrations = []", ""))
+    before = snapshot(root)
+    with pytest.raises(ValueError, match="fresh project"):
+        plan_add(root, select("grpc", []))
+    assert snapshot(root) == before

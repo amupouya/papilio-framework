@@ -2,15 +2,19 @@ from dishka import Provider
 from papilio_redis import Client
 from papilio_redis.dishka import ClientProvider
 from papilio_redis.options import ClientOptions
+from pydantic import BaseModel, Field, SecretStr
 
-from ..config import Config
+
+class RedisConfig(BaseModel):
+    url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+    max_connections: int | None = Field(default=None, ge=1)
+    socket_timeout: float | None = Field(default=None, ge=0)
+    socket_connect_timeout: float | None = Field(default=None, ge=0)
+    health_check_interval: int = Field(default=0, ge=0)
+    check: bool = False
 
 
-def provider(config: Config) -> Provider | None:
-    options = config.redis
-    if options is None:
-        return None
-
+def provider(options: RedisConfig) -> Provider:
     connection = ClientOptions(
         socket_timeout=options.socket_timeout,
         socket_connect_timeout=options.socket_connect_timeout,

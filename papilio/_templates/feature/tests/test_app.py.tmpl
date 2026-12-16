@@ -9,7 +9,7 @@ from $package.platform.web import create_app
 
 @pytest.mark.anyio
 async def test_${module}_route_is_discovered() -> None:
-    app = create_app(Config(name="Example", db=None))
+    app = create_app(Config(name="Example"))
     assert str(app.url_path_for("$module")) == "/$slug"
     transport = ASGITransport(app=app)
     async with (
@@ -23,7 +23,7 @@ async def test_${module}_route_is_discovered() -> None:
 
 
 def test_${module}_command_is_discovered() -> None:
-    project_cli = create_cli(Config(db=None))
+    project_cli = create_cli(Config())
     result = CliRunner().invoke(project_cli, ["$slug", "show"])
 
     assert result.exit_code == 0, result.output

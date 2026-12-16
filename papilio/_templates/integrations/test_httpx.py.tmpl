@@ -1,0 +1,15 @@
+import pytest
+from httpx import AsyncClient
+
+from $package.cli.scope import command_scope
+from $package.platform.config import Config
+from $package.platform.integrations.httpx import HttpxConfig
+
+
+@pytest.mark.anyio
+async def test_httpx_lifetime() -> None:
+    async with command_scope(Config(httpx=HttpxConfig(timeout=3))) as scope:
+        client = await scope.get(AsyncClient)
+        assert client.timeout.read == 3
+        assert client is await scope.get(AsyncClient)
+    assert client.is_closed
