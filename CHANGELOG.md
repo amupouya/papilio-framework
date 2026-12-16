@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Upgrade with `python -m pip install --upgrade papilio-framework`. Create a
+fresh starter to use the HTTP pool options and async Celery task recipe.
+Existing project files stay in place when upgrading the CLI. Merge the
+updated adapters, Celery runtime, handlers, worker entrypoint, manifest and
+tests from a fresh starter with the same layout. Keep the AnyIO requirement
+with the Celery runtime.
 
 - Configure aiohttp and HTTPX pool limits, idle connection reuse and timeouts.
   Check the selected values with `papilio doctor`.
