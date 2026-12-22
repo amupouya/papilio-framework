@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+- Generate worker and scheduler targets alongside `platform/web.py`. Start
+  them with the same project commands. Repeating an add keeps existing CLI
+  targets in place. See the [migration example](docs/README.md#run-background-work).
+- Open producer scopes on demand. FastStream publishers no longer register
+  consumer routes during web or worker startup.
+- Use the configured queue as the Taskiq Core NATS queue group so workers
+  share jobs on the same subject.
+- Use `Generator` and `AsyncGenerator` for generated resource providers,
+  lifespans and test fixtures that yield values.
 
 - Group modular apps by area and files within each section by feature.
   Combine domain records and contracts in `domain/<feature>.py`.
