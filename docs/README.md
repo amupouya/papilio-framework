@@ -571,9 +571,41 @@ ratelimit:
 The fixed quota covers every HTTP route, including health checks, by client
 address. Verify the trusted proxy configuration before relying on that
 address. Use a distinct prefix per deployment sharing Redis. Set
-`ratelimit: null` to disable the global quota. For a route-specific or
-account-based policy, use the native Papilio API `RateLimit` with a trusted
-identity at the route boundary. Outbound bot traffic has separate limits.
+`ratelimit.quota: null` to keep route limits while disabling the global
+quota. Set `ratelimit: null` to disable both.
+
+The generated `rate_limit` dependency uses the configured backend for rolling
+quotas. Add it to a controller, router or individual endpoint. The controller
+and endpoint quotas below both apply alongside the global quota.
+
+```python
+from papilio_api.fastapi import Controller, get
+
+from orders.platform.integrations.ratelimit import rate_limit
+
+
+class Reports(Controller):
+    path = "/reports"
+    dependencies = [rate_limit("30/minute", scope="reports")]
+
+    @get(
+        "/{report_id}",
+        dependencies=[
+            rate_limit(
+                "5/minute",
+                scope="reports.download",
+                key=lambda request: request.path_params["report_id"],
+            )
+        ],
+    )
+    async def download(self, report_id: str) -> str:
+        return report_id
+```
+
+By default the key is the client address. A custom key receives a request
+and returns a string. For account limits, resolve a trusted identity before
+the limit runs. Keep scopes distinct for independent counters. A plain string
+on Papilio API's native `rate_limit=` decorator uses its own local strategy.
 
 ## Use bots with or without a configured token
 

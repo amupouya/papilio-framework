@@ -1,8 +1,9 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from papilio_api.fastapi import Controller, get
 
 from $package.platform.config import Config
-from $package.platform.integrations.ratelimit import RateLimitConfig
+from $package.platform.integrations.ratelimit import RateLimitConfig, rate_limit
 from $package.platform.web import create_app
 
 
@@ -17,3 +18,41 @@ async def test_quota_is_per_client() -> None:
                 assert response.status_code == status
                 if status == 429:
                     assert int(response.headers["Retry-After"]) > 0
+
+
+@pytest.mark.anyio
+async def test_route_quota_uses_its_own_key() -> None:
+    app = create_app(Config(ratelimit=RateLimitConfig(quota="3/minute")))
+    limit = rate_limit("1/minute", scope="reports", key=lambda req: req.headers["x-client"])
+
+    @app.get("/reports", dependencies=[limit])
+    async def reports() -> str:
+        return "ok"
+
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        for name, status in [("a", 200), ("a", 429), ("b", 200), ("c", 429)]:
+            response = await client.get("/reports", headers={"x-client": name})
+            assert response.status_code == status
+
+
+@pytest.mark.anyio
+async def test_controller_quota_covers_its_routes() -> None:
+    class Reports(Controller):
+        path = "/reports"
+        dependencies = [rate_limit("1/minute", scope="reports")]
+
+        @get("/{item}")
+        async def detail(self, item: str) -> str:
+            return item
+
+    app = create_app(Config(ratelimit=RateLimitConfig(quota=None)))
+    app.include_controller(Reports)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        assert (await client.get("/reports/one")).status_code == 200
+        assert (await client.get("/reports/two")).status_code == 429

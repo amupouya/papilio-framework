@@ -1,17 +1,18 @@
 from dishka import AsyncContainer
 from fastapi import FastAPI
 from papilio_api.fastapi.middleware import RedisLimit
+from papilio_api.ratelimit.redis import Redis
 from papilio_redis import Client
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .ratelimit import RateLimitConfig
+from .ratelimit import RateLimitConfig, bind_routes
 
 
 def setup(app: FastAPI, options: RateLimitConfig, container: AsyncContainer) -> None:
     prefix = options.prefix or app.title
 
     def middleware(inner: ASGIApp) -> ASGIApp:
-        limiter: RedisLimit | None = None
+        limiter: ASGIApp | None = None
 
         async def dispatch(scope: Scope, receive: Receive, send: Send) -> None:
             nonlocal limiter
@@ -20,7 +21,12 @@ def setup(app: FastAPI, options: RateLimitConfig, container: AsyncContainer) -> 
                 return
             if limiter is None:
                 db = await container.get(Client[bytes])
-                limiter = RedisLimit(inner, quota=options.quota, db=db, prefix=prefix)
+                backend = Redis(db, prefix=prefix)
+                bind_routes(app, backend.rolling)
+                if options.quota is None:
+                    limiter = inner
+                else:
+                    limiter = RedisLimit(inner, quota=backend.fixed(options.quota))
             await limiter(scope, receive, send)
 
         return dispatch

@@ -3,9 +3,9 @@ from contextlib import asynccontextmanager
 
 from dishka import Provider, make_async_container
 from fastapi import APIRouter
-from papilio_api.fastapi import FastAPI, error_handlers
-from papilio_api.fastapi.dependencies.dishka import setup_dishka
-from papilio_tools.discovery import load_modules, objects
+from papilio_api.fastapi import Controller, FastAPI, error_handlers
+from papilio_api.fastapi.dependencies.dishka import DishkaRoute, setup_dishka
+from papilio_tools.discovery import classes, load_modules, objects
 
 from .config import Config, load_config
 from .discovery import feature_modules
@@ -41,11 +41,11 @@ def create_app(
         exception_handlers=error_handlers(),
         lifespan=lifespan,
     )
-    routers = {
-        id(router): router
-        for module in load_modules(*modules[discovery.api])
-        for router in objects(module, APIRouter)
-    }
+    routers: dict[int, APIRouter] = {}
+    for module in load_modules(*modules[discovery.api]):
+        for controller in classes(module, Controller):
+            app.include_controller(controller, route_class=DishkaRoute)
+        routers.update((id(router), router) for router in objects(module, APIRouter))
     routers.update((id(router), router) for router in extra_routers)
     for router in routers.values():
         app.include_router(router)
