@@ -10,12 +10,12 @@ class HealthProbe(BaseModel):
 
 probe = transport.${prefix}Event(
     HealthProbe,
-    name="health.probe",
+    name="$group.probe",
     $destination,
 )
-router = transport.${prefix}Router($options)
+$router = transport.${prefix}Router($options)
 
 
-@router.subscriber(probe)
+@$router.subscriber(probe)
 async def record_probe(event: HealthProbe) -> None:
     getLogger(__name__).info("Received health probe %s", event.request_id)

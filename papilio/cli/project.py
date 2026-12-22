@@ -22,7 +22,7 @@ from .integrations import (
     read_selection,
 )
 from .layouts import Layout
-from .task_recipes import BROKERS, has_legacy_worker
+from .task_recipes import broker_for, has_legacy_worker, integration_name
 
 
 class _Yaml(Protocol):
@@ -126,9 +126,9 @@ def _config_files(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
     defaults: dict[str, dict[str, object]] = {}
     for entry in entries:
         key = entry.integration
-        if key in BROKERS:
-            broker = BROKERS[key]
-            defaults[broker.engine] = dict(broker.defaults)
+        broker = broker_for(key)
+        if broker:
+            defaults[broker.instance] = broker.defaults
         elif key:
             defaults[key] = dict(DEFAULTS[key])
     for entry in entries:
@@ -320,7 +320,7 @@ def doctor(root: Path) -> list[str]:
     if not registry.is_file() or registry.read_text(encoding="utf-8") != installed_source(selected):
         issues.append("platform/installed.py does not match the selected integrations.")
     for key in selected:
-        name = key.split("-")[0]
+        name = integration_name(key)
         if not (integrations / f"{name}.py").is_file():
             issues.append(
                 f"Missing integration file for {name}. Run papilio add integration {key}."
@@ -333,13 +333,13 @@ def doctor(root: Path) -> list[str]:
 
 
 def _check_worker_files(base: Path, key: str) -> list[str]:
-    if key not in BROKERS:
+    broker = broker_for(key)
+    if broker is None:
         return []
-    broker = BROKERS[key]
     paths: list[Path] = []
-    legacy = has_legacy_worker(base, broker.engine)
+    legacy = has_legacy_worker(base, broker.instance)
     if broker.worker and not legacy:
-        paths.append(Path("platform") / f"{broker.engine}.py")
+        paths.append(Path("platform") / f"{broker.instance}.py")
     if legacy and broker.engine == "taskiq":
         scheduler = Path("cli/taskiq_scheduler.py")
         paths.append(scheduler)

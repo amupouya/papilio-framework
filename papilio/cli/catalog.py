@@ -407,16 +407,24 @@ def _options(group: str, names: list[str], broker: str | None) -> tuple[str, lis
     return group, names
 
 
-def select(group: str, names: list[str], broker: str | None = None) -> tuple[Capability, ...]:
+def _broker_option(group: str, names: list[str], broker: str) -> str:
+    if group != "tasks" or len(names) != 1 or names[0] not in ENGINES:
+        raise ValueError("Select exactly one task engine when using --broker.")
+    if broker == "redis" and names[0] == "celery":
+        broker = "redis-list"
+    return f"{names[0]}-{broker}"
+
+
+def select(
+    group: str, names: list[str], broker: str | None = None, *, instance: str | None = None
+) -> tuple[Capability, ...]:
     group, names = _options(group, names, broker)
     if broker is not None:
-        if group != "tasks" or len(names) != 1 or names[0] not in ENGINES:
-            raise ValueError("Select exactly one task engine when using --broker.")
-        if broker == "redis" and names[0] == "celery":
-            broker = "redis-list"
-        names = [f"{names[0]}-{broker}"]
+        names = [_broker_option(group, names, broker)]
     entries = capabilities(group)
     by_name = {entry.name: entry for entry in entries}
+    if instance is not None and (group != "tasks" or len(names) != 1):
+        raise ValueError("Select one Taskiq or FastStream broker with --name.")
     if names == ["all"] and group == "tools":
         return entries
     missing = [name for name in names if name not in by_name]
@@ -424,6 +432,9 @@ def select(group: str, names: list[str], broker: str | None = None) -> tuple[Cap
         detail = ", ".join(missing)
         raise ValueError(f"Unknown {group} option: {detail}. Run 'papilio list {group}'.")
     chosen = tuple(by_name[name] for name in dict.fromkeys(names))
+    if instance is not None:
+        entry = chosen[0]
+        return (replace(entry, integration=f"{entry.integration}:{instance}"),)
     backends = {"memory", "redis", "layered"}.intersection(names)
     if group == "ratelimit" and "redis" in names:
         if len(backends) > 1:

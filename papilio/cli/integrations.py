@@ -32,6 +32,7 @@ def template(name: str) -> Template:
 
 
 def config_type(name: str) -> str:
+    name = name.partition("_")[0]
     default = name.capitalize()
     return {
         "ratelimit": "RateLimit",
@@ -69,7 +70,7 @@ def _web_hooks(names: Sequence[str]) -> str:
 
 
 def installed_source(selected: Sequence[str]) -> str:
-    names = sorted(key.split("-")[0] for key in selected)
+    names = sorted(task_recipes.integration_name(key) for key in selected)
     shared = "cache" in names and "redis" in names
     modules = list(names)
     if "redis" in names:
@@ -98,7 +99,11 @@ def installed_source(selected: Sequence[str]) -> str:
                 ]
             )
         else:
-            args = f"self.{name}, roots" if name in task_recipes.ENGINES else f"self.{name}"
+            args = (
+                f"self.{name}, roots"
+                if name.partition("_")[0] in task_recipes.ENGINES
+                else f"self.{name}"
+            )
             providers.append(f"            bindings.append({name}_setup.provider({args}))")
     providers.append("        return bindings")
     caching = "cache" in names
@@ -166,10 +171,12 @@ def _processes(
 def _worker_files(
     changes: dict[Path, str], base: Path, layout: str, key: str, *, installed: bool
 ) -> tuple[str, str]:
-    name = key.split("-")[0]
+    name = task_recipes.integration_name(key)
     package = base.name
-    section = {"faststream": "stream", "aiogram": "bot"}.get(name, name)
-    parts = ("health", section, "health") if layout == "modular" else (section, "health")
+    engine, _, alias = name.partition("_")
+    section = {"faststream": "stream", "aiogram": "bot"}.get(engine, engine)
+    example_name = f"health_{alias}" if alias else "health"
+    parts = ("health", section, example_name) if layout == "modular" else (section, example_name)
     module = ".".join(parts)
     feature = base / "apps"
     handler = feature.joinpath(*parts).with_suffix(".py")
@@ -187,7 +194,8 @@ def _worker_files(
         _new(changes, base / "cli/bot.py", bot, installed=installed)
         commands = {"bot": f"python -m {package}.cli.bot"}
     else:
-        broker = task_recipes.BROKERS[key]
+        broker = task_recipes.broker_for(key)
+        assert broker is not None
         example = task_recipes.handler(broker, package, layout)
         if name == "celery":
             runtime = base / "platform" / "integrations" / "celery_runtime.py"
@@ -199,7 +207,7 @@ def _worker_files(
         legacy = installed and task_recipes.has_legacy_worker(base, name)
         if broker.worker and not legacy:
             target = base / "platform" / f"{name}.py"
-            content = task_recipes.process_source(name)
+            content = task_recipes.process_source(broker)
             _new(changes, target, content, installed=installed)
             commands = task_recipes.processes(package, broker)
     _new(changes, handler, example, installed=installed)
@@ -235,9 +243,9 @@ def integration_files(
         changes[registry] = installed_source(selected)
     tests = root / "tests" / "integration"
     for key in dict.fromkeys(additions):
-        name = key.split("-")[0]
+        name = task_recipes.integration_name(key)
         installed = key in current
-        if key == "aiogram" or key in task_recipes.BROKERS:
+        if key == "aiogram" or task_recipes.broker_for(key):
             source, test = _worker_files(changes, base, layout, key, installed=installed)
         else:
             source = template(name).substitute()
@@ -284,10 +292,12 @@ def read_selection(settings: Mapping[str, object]) -> list[str]:
 def merge_selection(current: Sequence[str], additions: Sequence[object]) -> list[str]:
     selected: dict[str, str] = {}
     for key in (*current, *additions):
-        if not isinstance(key, str) or key not in DEFAULTS and key not in task_recipes.BROKERS:
+        if not isinstance(key, str) or key not in DEFAULTS and not task_recipes.broker_for(key):
             raise ValueError(f"Unknown integration: {key!r}.")
-        name = key.split("-")[0]
+        name = task_recipes.integration_name(key)
         if selected.setdefault(name, key) != key:
-            raise ValueError(f"Choose one {name} broker per application.")
+            raise ValueError(
+                f"Choose one {name} broker per name. Use --name for a separate worker."
+            )
     keys = selected.values()
     return sorted(keys)

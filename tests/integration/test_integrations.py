@@ -304,3 +304,39 @@ def test_existing_worker_is_not_moved_on_repeat(tmp_path: Path) -> None:
     )
     assert not plan_add(root, options)
     assert not doctor(root)
+
+
+@pytest.mark.parametrize(
+    ("engine", "transport"), [("taskiq", "nats-jetstream"), ("faststream", "nats")]
+)
+def test_named_worker_is_independent(tmp_path: Path, engine: str, transport: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    runner = CliRunner()
+    command = ["add", "tasks", engine, "--path", str(root), "--broker"]
+    first = runner.invoke(main, [*command, transport])
+    assert first.exit_code == 0, first.output
+    platform = root / "src/orders/platform"
+    default = platform / "integrations" / f"{engine}.py"
+    original = default.read_bytes()
+    second = [*command, "redis", "--name", "reports"]
+    result = runner.invoke(main, second)
+    assert result.exit_code == 0, result.output
+    assert default.read_bytes() == original
+    assert (platform / f"{engine}_reports.py").is_file()
+    assert f"{engine}_reports:" in (root / "config.yml").read_text()
+    assert f"orders.platform.{engine}_reports:" in (platform.parent / "cli/Procfile").read_text()
+    assert not doctor(root)
+    before = snapshot(root)
+    assert runner.invoke(main, second).exit_code == 0
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("name", ["../reports", "a.b", "", "beat"])
+def test_invalid_worker_name_leaves_project_unchanged(tmp_path: Path, name: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    before = snapshot(root)
+    result = CliRunner().invoke(
+        main, ["add", "taskiq", "--broker", "nats", "--name", name, "--path", str(root)]
+    )
+    assert result.exit_code == 1
+    assert snapshot(root) == before

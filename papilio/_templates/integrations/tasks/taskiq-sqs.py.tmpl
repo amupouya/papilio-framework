@@ -1,4 +1,8 @@
     def broker(queues: tuple[str, ...]) -> SQSBroker:
-        return SQSBroker([SQSQueue(name=q) for q in queues], aws_region_name=options.region)
+        return SQSBroker(
+            [SQSQueue(name=q) for q in queues],
+            aws_region_name=options.region,
+            **options.broker_options,
+        )
 
     app = transport.SQSApp(queue=options.queue, broker_factory=broker)

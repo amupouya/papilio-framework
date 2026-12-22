@@ -1,6 +1,9 @@
     def broker(*, kafka_topic: str, kafka_topics: tuple[str, ...]) -> transport.AioKafkaBroker:
         return transport.AioKafkaBroker(
-            options.url.get_secret_value(), kafka_topic=kafka_topic, kafka_topics=kafka_topics
+            options.url.get_secret_value(),
+            kafka_topic=kafka_topic,
+            kafka_topics=kafka_topics,
+            **options.broker_options,
         )
 
     app = transport.KafkaApp(topic=options.queue, broker_factory=broker)

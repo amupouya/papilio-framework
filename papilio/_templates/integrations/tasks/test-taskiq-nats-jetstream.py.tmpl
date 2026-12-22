@@ -1,0 +1,20 @@
+from pydantic import SecretStr
+
+from $package.platform.integrations.$instance import TaskiqConfig, build
+
+
+def test_jetstream_worker_settings() -> None:
+    options = TaskiqConfig(
+        url=SecretStr("$url"),
+        queue="test.jobs",
+        stream_name="test_jobs",
+        broker_options={"pull_consume_batch": 4},
+        consumer_config={"max_deliver": 3},
+    )
+    app = build(options, ("$package.apps",))
+    broker = app.create_broker()
+    assert broker.subject == options.queue
+    assert broker.stream_name == options.stream_name
+    assert broker.pull_consume_batch == 4
+    assert broker.consumer_config is not None
+    assert broker.consumer_config.max_deliver == 3

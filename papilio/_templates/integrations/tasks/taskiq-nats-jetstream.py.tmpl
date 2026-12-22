@@ -1,0 +1,11 @@
+    def broker(*, subject: str) -> transport.PullBasedJetStreamBroker:
+        return transport.PullBasedJetStreamBroker(
+            options.url.get_secret_value(),
+            subject=subject,
+            stream_name=options.stream_name,
+            stream_config=transport.StreamConfig(**options.stream_config),
+            consumer_config=transport.ConsumerConfig(**options.consumer_config),
+            **options.broker_options,
+        )
+
+    app = transport.NatsApp(subject=options.queue, broker_factory=broker)

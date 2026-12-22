@@ -92,6 +92,9 @@ def add(
     ],
     options: Annotated[list[str] | None, typer.Argument()] = None,
     broker: Annotated[str | None, typer.Option(help="Task broker.")] = None,
+    name: Annotated[
+        str | None, typer.Option("--name", help="Separate Taskiq or FastStream instance.")
+    ] = None,
     app_name: Annotated[str | None, typer.Option("--app", help="Owner of a new feature.")] = None,
     path: Annotated[Path, typer.Option(help="Project directory.")] = Path("."),
     dry_run: Annotated[bool, typer.Option(help="Preview without editing files.")] = False,
@@ -103,20 +106,20 @@ def add(
     aiohttp grpc. Choose a worker with papilio add tasks taskiq --broker redis.
     """
     root = path.absolute()
-    if group == "feature":
+    if group == "feature" and name is None:
         _add_feature(root, options or [], app_name, broker, dry_run=dry_run)
         return
     if app_name is not None:
         error = ValueError("Use --app with papilio add feature NAME.")
         _failed(error)
     if group == "agents":
-        if broker is not None or not options:
+        if broker is not None or name is not None or not options:
             error = ValueError("Usage: papilio add agents AGENT [AGENT ...]")
             _failed(error)
         _add_agents(root, options, dry_run=dry_run)
         return
     if group == "tool":
-        if broker is not None or not options:
+        if broker is not None or name is not None or not options:
             error = ValueError("Usage: papilio add tool graphify|ast-grep")
             _failed(error)
         try:
@@ -127,20 +130,26 @@ def add(
         _add_tools(root, tools, dry_run=dry_run)
         return
     if group == "app":
-        if broker is not None or not options or len(options) != 1:
+        if broker is not None or name is not None or not options or len(options) != 1:
             usage_error = ValueError("Usage: papilio add app NAME")
             _failed(usage_error)
         _add_app(root, options[0], dry_run=dry_run)
         return
-    _add_capabilities(root, group, options or [], broker, dry_run=dry_run)
+    _add_capabilities(root, group, options or [], broker, name, dry_run=dry_run)
 
 
 def _add_capabilities(
-    root: Path, group: str, options: list[str], broker: str | None, *, dry_run: bool
+    root: Path,
+    group: str,
+    options: list[str],
+    broker: str | None,
+    name: str | None,
+    *,
+    dry_run: bool,
 ) -> None:
     terminal = Terminal()
     try:
-        choices = select(group, options, broker)
+        choices = select(group, options, broker, instance=name)
         changes = plan_add(root, choices)
         if not dry_run and changes:
             with installation(terminal, "Applying project capabilities", 1) as advance:

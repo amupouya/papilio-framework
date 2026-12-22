@@ -1,0 +1,5 @@
+def create_transport(options: FastStreamConfig) -> transport.${prefix}App:
+    url = options.url.get_secret_value()
+    kwargs = options.broker_options.copy()
+$defaults    factory = partial($native, **kwargs)
+    return transport.${prefix}App(url, broker_factory=factory)

@@ -4,17 +4,17 @@ from taskiq import AsyncBroker, TaskiqEvents, TaskiqScheduler, TaskiqState
 
 from .config import load_config
 from .discovery import feature_modules
-from .integrations.taskiq import build
+from .integrations.$instance import build
 from .providers import providers
 
 
 def create_broker() -> AsyncBroker:
     settings = load_config()
-    if settings.taskiq is None:
-        raise ValueError("Enable taskiq before starting its worker.")
+    if settings.$instance is None:
+        raise ValueError("Enable $instance before starting its worker.")
 
     discovery = settings.discovery
-    app = build(settings.taskiq, discovery.roots)
+    app = build(settings.$instance, discovery.roots)
     broker = app.create_broker()
     modules = feature_modules(discovery.roots, discovery.providers)
     bindings = providers(settings, modules[discovery.providers])
@@ -30,8 +30,8 @@ def create_broker() -> AsyncBroker:
 
 def create_scheduler() -> TaskiqScheduler:
     settings = load_config()
-    if settings.taskiq is None:
-        raise ValueError("Enable taskiq before starting its scheduler.")
+    if settings.$instance is None:
+        raise ValueError("Enable $instance before starting its scheduler.")
 
-    app = build(settings.taskiq, settings.discovery.roots)
+    app = build(settings.$instance, settings.discovery.roots)
     return app.create_scheduler()

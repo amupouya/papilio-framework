@@ -1,0 +1,9 @@
+    def broker(*, queue_name: str) -> transport.$native:
+        kwargs = options.broker_options.copy()
+$defaults        return transport.$native(
+            options.url.get_secret_value(),
+            queue_name=queue_name,
+            **kwargs,
+        )
+
+    app = transport.${prefix}App(queue=options.queue, broker_factory=broker)

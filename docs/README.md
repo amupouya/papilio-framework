@@ -451,7 +451,7 @@ the root Typer app.
 
 ## Run background work
 
-Choose one transport per engine. Inspect the available combinations with
+Choose a default transport for each engine. List the combinations with
 `papilio list tasks`. For example, in a fresh project with a reachable Redis
 server, run
 
@@ -485,6 +485,48 @@ The worker registers subscribers. A FastStream producer opens on first use
 and publishes without loading subscribers. With Taskiq on Core NATS,
 `taskiq.queue` selects the default subject and queue group. Workers in one
 group share jobs. Start the worker before publishing to Core NATS.
+
+For a durable Taskiq queue, enable JetStream on the NATS server and select
+the pull broker. Add another instance with `--name` to keep its configuration,
+worker, scheduler, and producer separate.
+
+```bash
+papilio add tasks taskiq --broker nats-jetstream
+papilio add tasks taskiq --broker redis --name reports
+papilio add tasks faststream --broker nats --name events
+python -m pip install -e .
+orders run taskiq taskiq-reports faststream-events
+```
+
+The default worker loads `router`. The two named workers load
+`reports_router` from the `taskiq` section and `events_router` from `stream`.
+Their configuration sections and Dishka components are `taskiq_reports`
+and `faststream_events`. For example, use
+`await scope.get(RedisListProducer, component="taskiq_reports")`.
+The scheduler for `taskiq-reports` is `taskiq-reports-beat`.
+
+```yaml
+taskiq:
+  url: nats://127.0.0.1:4222
+  queue: jobs
+  stream_name: orders_jobs
+  stream_config:
+    retention: workqueue
+  consumer_config:
+    max_deliver: 5
+  broker_options:
+    pull_consume_batch: 10
+faststream_events:
+  url: nats://127.0.0.1:4222
+  broker_options:
+    name: orders-events
+```
+
+Each Taskiq and FastStream instance accepts the native broker's YAML-compatible
+constructor options in `broker_options`. Keep arguments already supplied by
+the integration, such as the URL, in their own fields. Python objects and
+callbacks belong in the generated broker factory. FastStream selects JetStream
+per event using `NatsEvent(..., stream="orders")` on its NATS broker.
 
 If Honcho logs `SIGKILL` when stopping a Taskiq worker after delivery, check
 that the broker has time to shut down. On supported platforms, the optional
