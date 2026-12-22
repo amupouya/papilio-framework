@@ -36,6 +36,12 @@ In a modular project, add capabilities inside an app with
 and CLI files. The app shares `billing/providers.py` across features.
 Domain records and contracts share the feature file.
 Try `$project billing products show` or request `/billing/products`.
+
+Add async commands with `@cli.command()` in the feature CLI file. Typer
+parses the arguments. Use `FromDishka[Service]` to inject a service from
+the app's providers. A synchronous `@cli.error_handler(MyError)` returns
+the message to print on stderr after cleanup.
+
 Use `papilio list integration` to inspect optional providers. Try one of
 these previews, then omit `--dry-run` for the capabilities this project needs.
 

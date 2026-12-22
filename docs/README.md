@@ -420,6 +420,35 @@ and update imports and CLI registration. When splitting a worker module
 such as `stream.py`, move its handlers into `stream/<feature>.py`.
 Existing projects keep their files when the framework CLI is upgraded.
 
+## Write a feature command
+
+The generated `apps/shop/cli/products.py` declares `cli = Commands()`.
+Append a command to that file and run `orders shop products details`.
+
+```python
+@cli.command()
+async def details(reader: FromDishka[ProductsReader]) -> None:
+    status = reader.read()
+    Terminal().json({"name": status.name, "status": status.status})
+```
+
+Typer parses regular arguments and options. Dishka resolves `FromDishka`
+parameters from the existing providers in the app. Help and invalid input
+skip the command scope. Each invocation opens its own container, configured
+command context and request scope. The scope closes on success and failure.
+
+Register `@cli.error_handler(ProductNotFound)` on a synchronous function
+that takes the exception and returns a message. The CLI writes that message
+to stderr after cleanup and exits with code 1. For project defaults pass
+`error_handlers={ProductNotFound: format_missing}` to `create_cli` in
+`app.py`. A group handler for the same exception takes precedence.
+Unhandled exceptions propagate. Typer reports usage errors with code 2.
+
+When upgrading, install `papilio-cli[dishka]>=0.2.0,<0.3` and update
+`cli/main.py` together with the feature commands. Discovery looks for
+`Commands` instances. Keep synchronous process commands such as `run` on
+the root Typer app.
+
 ## Run background work
 
 Choose one transport per engine. Inspect the available combinations with

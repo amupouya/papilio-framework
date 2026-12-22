@@ -2,6 +2,9 @@
 
 ## 0.6.0
 
+- Generate async feature commands with `papilio-cli[dishka]` 0.2.
+  Use the app's providers for `FromDishka` parameters and register expected
+  errors on the command group or project. Each CLI instance owns its groups.
 - Generate worker and scheduler targets alongside `platform/web.py`. Start
   them with the same project commands. Repeating an add keeps existing CLI
   targets in place. See the [migration example](docs/README.md#run-background-work).
