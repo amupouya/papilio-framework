@@ -127,7 +127,7 @@ def _construct(broker: Broker) -> str:
     return f"    app = transport.{broker.prefix}App({args})"
 
 
-def adapter(broker: Broker, layout: str) -> str:
+def adapter(broker: Broker, section: str) -> str:
     construct = _construct(broker)
     imports = [f"import {broker.module} as transport", "from dishka import Provider, Scope"]
     if broker.engine == "celery":
@@ -163,11 +163,6 @@ def adapter(broker: Broker, layout: str) -> str:
             "    url: SecretStr" if key == "url" else f'    {key}: str = "{value}"'
             for key, value in broker.defaults.items()
         ]
-    section = "stream" if broker.engine == "faststream" else broker.engine
-    modules = f'sections["{section}"]'
-    if layout == "modular":
-        section = "tasks"
-        modules = 'sections["tasks"]'
     headers = "\n".join(imports)
     return (
         _template("app")
@@ -179,7 +174,6 @@ def adapter(broker: Broker, layout: str) -> str:
             fields="\n".join(fields) or "    pass",
             construct=construct,
             section=section,
-            modules=modules,
             provider=provider,
         )
         .lstrip()

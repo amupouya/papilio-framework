@@ -169,14 +169,7 @@ def _worker_files(
     name = key.split("-")[0]
     package = base.name
     section = {"faststream": "stream", "aiogram": "bot"}.get(name, name)
-    if layout == "modular":
-        parts = (
-            ("health", "bot", "health")
-            if name == "aiogram"
-            else ("health", "tasks", "health", name)
-        )
-    else:
-        parts = (section, "health")
+    parts = ("health", section, "health") if layout == "modular" else (section, "health")
     module = ".".join(parts)
     feature = base / "apps"
     handler = feature.joinpath(*parts).with_suffix(".py")
@@ -200,7 +193,7 @@ def _worker_files(
             runtime = base / "platform" / "integrations" / "celery_runtime.py"
             content = task_recipes.runtime_source()
             _new(changes, runtime, content, installed=installed)
-        source = task_recipes.adapter(broker, layout)
+        source = task_recipes.adapter(broker, section)
         test = task_recipes.test_source(package, broker, f"{package}.apps.{module}", layout)
         commands = {}
         legacy = installed and task_recipes.has_legacy_worker(base, name)

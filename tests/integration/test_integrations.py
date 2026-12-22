@@ -86,11 +86,9 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
     for section in ("taskiq", "stream", "celery", "bot"):
         path = f"{section}/health.py"
         if layout is Layout.MODULAR:
-            engine = "faststream" if section == "stream" else section
-            path = (
-                "health/bot/health.py" if section == "bot" else f"health/tasks/health/{engine}.py"
-            )
+            path = f"health/{path}"
         assert (sources / "apps" / path).is_file()
+    assert not (sources / "apps/health/tasks").exists()
     after = snapshot(root)
     assert runner.invoke(main, command).exit_code == 0
     assert snapshot(root) == after
@@ -110,7 +108,11 @@ def test_each_task_broker_builds_native_modules(tmp_path: Path, key: str) -> Non
     apply_changes(root, changes)
     base = root / "src/orders"
     adapter = base / "platform/integrations" / f"{broker.engine}.py"
-    assert broker.module in adapter.read_text()
+    source = adapter.read_text()
+    assert broker.module in source
+    section = "stream" if broker.engine == "faststream" else broker.engine
+    assert (base / "apps/health" / section / "health.py").is_file()
+    assert f'feature_modules(roots, "{section}")' in source
     assert (root / "tests/integration" / f"test_{broker.engine}.py").is_file()
     worker = base / "platform" / f"{broker.engine}.py"
     assert worker.is_file() == broker.worker
@@ -158,7 +160,7 @@ def test_cache_backend_is_one_command(tmp_path: Path, backend: str) -> None:
         "platform/installed.py",
         "platform/integrations/grpc.py",
         "platform/taskiq.py",
-        "apps/health/tasks/health/taskiq.py",
+        "apps/health/taskiq/health.py",
         "cli/Procfile",
     ],
 )
@@ -239,7 +241,7 @@ def test_celery_shares_the_health_contract(tmp_path: Path, layout: Layout, broke
     assert not runtime.exists()
     recipe = select("tasks", ["celery"], broker)
     apply_changes(root, plan_add(root, recipe))
-    handler = "health/tasks/health/celery.py" if layout is Layout.MODULAR else "celery/health.py"
+    handler = "health/celery/health.py" if layout is Layout.MODULAR else "celery/health.py"
     source = (base / "apps" / handler).read_text()
     assert "FromDishka[HealthReader]" in source
     assert runtime.is_file()

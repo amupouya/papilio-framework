@@ -10,6 +10,6 @@ in the package's root `cli/`.
 
 Create an app with `papilio add app shop`. Add a capability with
 `papilio add feature products --app shop`. Add only sections the app needs.
-Task handlers use `tasks/products.py` or `tasks/products/<engine>.py`.
+Task handlers use `stream/products.py`, `taskiq/products.py` or `celery/products.py`.
 Split a growing feature file into a package when responsibilities justify it.
 Keep repositories, ORM classes and private DTOs inside their owning app.

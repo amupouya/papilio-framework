@@ -16,8 +16,8 @@
   Combine domain records and contracts in `domain/<feature>.py`.
 - Add `papilio add feature products --app shop` with namespaced API and CLI
   examples and tests. Existing feature files are preserved on collision.
-- Keep task declarations under `tasks/<feature>/<engine>.py` and discover
-  each engine independently. Update agent guides and migration examples.
+- Discover handlers in each app's `stream/`, `taskiq/` and `celery/` sections,
+  with one file per feature.
 
 ## 0.5.0
 

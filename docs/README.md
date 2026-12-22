@@ -407,18 +407,17 @@ command, alongside `/shop` and `orders shop show`. It includes a test exercising
 both interfaces. Domain data and its protocol share `domain/products.py`.
 Split a feature file into a package when the responsibility requires more files.
 
-An optional `tasks/products.py` belongs inside the same app. When several
-engines serve that capability, use `tasks/products/celery.py` and
-`tasks/products/taskiq.py`. Startup selects each engine's native router type. Add other
-sections, such as `postgres/products.py`, only when the feature needs them.
+Keep handlers in the app that owns the feature. For example, use
+`stream/products.py` for FastStream events, `taskiq/products.py` for Taskiq
+jobs and `celery/products.py` for Celery tasks. Add only the sections you use.
 The feature command requires a modular project and an existing app. It previews
 or creates new files and rejects collisions before writing anything.
 
 For projects generated with 0.5.0 or earlier, compare with a fresh starter
 before adopting this layout. Move the app's domain data and contracts into
 feature files, move providers and CLI modules into their section packages,
-and update imports and CLI registration. Move worker declarations under
-`tasks/<feature>/<engine>.py` together with the generated engine discovery.
+and update imports and CLI registration. When splitting a worker module
+such as `stream.py`, move its handlers into `stream/<feature>.py`.
 Existing projects keep their files when the framework CLI is upgraded.
 
 ## Run background work
@@ -437,8 +436,9 @@ orders run web taskiq
 `papilio add tasks celery --broker rabbit` add independent engines. Set their
 connection details separately. Task broker URLs are independent of `redis.url`.
 Check the generated health handlers in the `taskiq`, `stream` and `celery`
-sections. Each exports a native `router`. In modular projects these modules live under
-`apps/health/tasks/health/<engine>.py`. Each engine discovers its own modules.
+sections. Each exports a native `router`. In a modular project, Taskiq loads
+`apps/health/taskiq/health.py`, FastStream loads `apps/health/stream/health.py`
+and Celery loads `apps/health/celery/health.py`.
 Bot handlers live under `apps/health/bot/health.py`. Startup discovers the handlers and
 the provider exposes the corresponding producer or app.
 

@@ -84,9 +84,9 @@ related types, errors and domain contracts share the feature's domain module.
 Preserve the boundary between domain definitions, I/O and transport handlers.
 Create only the sections needed. A growing feature module can become a package.
 
-Task declarations use `apps/<app>/tasks/<feature>.py` or a feature package
-with one module per engine when needed. Keep each native `router` with its feature. Bot handlers use
-`bot/<feature>.py`. Use the generated health modules as runnable examples.
+Task declarations use `stream/<feature>.py`, `taskiq/<feature>.py` or
+`celery/<feature>.py` inside the app. Keep each native `router` with its feature.
+Bot handlers use `bot/<feature>.py`. Use the generated health modules as runnable examples.
 Discovery and process composition remain in the application package's platform
 and root CLI. Check the project's selected layout before moving files.
 
