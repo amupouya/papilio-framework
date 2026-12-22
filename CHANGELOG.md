@@ -14,6 +14,7 @@
 
 - Group modular apps by area and files within each section by feature.
   Combine domain records and contracts in `domain/<feature>.py`.
+- Generate one `providers.py` per modular app and add feature bindings there.
 - Add `papilio add feature products --app shop` with namespaced API and CLI
   examples and tests. Existing feature files are preserved on collision.
 - Discover handlers in each app's `stream/`, `taskiq/` and `celery/` sections,

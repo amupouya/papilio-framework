@@ -207,14 +207,23 @@ def _add_app(root: Path, name: str, *, dry_run: bool, owner: str | None = None) 
     terminal = Terminal()
     try:
         changes = plan_app(root, name, owner=owner)
+        if owner and not any(file.name == "providers.py" for file in changes):
+            terminal.message(
+                f"Custom providers.py preserved. Register the {name} service in {owner} manually."
+            )
+        rows: list[tuple[str, str]] = []
+        for file in changes:
+            action = "Updated" if file.exists() else "Created"
+            rows.append(("Preview" if dry_run else action, file.relative_to(root).as_posix()))
         if not dry_run:
             with installation(terminal, "Creating app files", 1) as advance:
-                write_new_files(changes)
+                if owner:
+                    apply_changes(root, changes)
+                else:
+                    write_new_files(changes)
                 advance("App files are ready")
     except (ValueError, OSError, ParseError) as exc:
         _failed(exc)
-    action = "Preview" if dry_run else "Created"
-    rows = [(action, file.relative_to(root).as_posix()) for file in changes]
     output = table(("Action", "File"), rows, title=f"App · {name}")
     terminal.out.print(output)
 

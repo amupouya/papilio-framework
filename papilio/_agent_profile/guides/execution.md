@@ -79,7 +79,8 @@ update formats independently. Test with synthetic updates and no network.
 
 For modular projects, keep each app under `apps/<app>/`. Within every section,
 group code by capability, for example `domain/products.py`, `services/products.py`,
-`api/products.py`, `cli/products.py` and `providers/products.py`. Domain records,
+`api/products.py` and `cli/products.py`. The app uses `providers.py` for bindings by default.
+Domain records,
 related types, errors and domain contracts share the feature's domain module.
 Preserve the boundary between domain definitions, I/O and transport handlers.
 Create only the sections needed. A growing feature module can become a package.

@@ -27,7 +27,7 @@ orders/
 │       ├── domain/health.py
 │       ├── services/health.py
 │       ├── cli/health.py
-│       └── providers/health.py
+│       └── providers.py
 └── tests/
     ├── unit/
     ├── integration/
@@ -43,8 +43,9 @@ providers and is shared by the web and operator commands.
 Each app groups a coherent area under `apps/<app>/`. Inside it, group each
 section by capability. For example, product data, types, errors and domain
 contracts live together in `domain/products.py`. Use `services/products.py`,
-`api/products.py`, `cli/products.py` and `providers/products.py` for operations,
-interfaces and bindings. Add storage and worker modules when needed. The generated README
+`api/products.py` and `cli/products.py` for operations and interfaces. The app
+registers dependencies in `providers.py`. Add storage and worker modules when needed.
+The generated README
 links to the health route, service, provider and CLI for the selected layout.
 
 ## Configure and run
@@ -395,10 +396,7 @@ apps/shop/
 │   ├── shop.py
 │   ├── products.py
 │   └── orders.py
-└── providers/
-    ├── shop.py
-    ├── products.py
-    └── orders.py
+└── providers.py
 ```
 
 The app's starter capability is named after the app. A new product capability
@@ -410,12 +408,14 @@ Split a feature file into a package when the responsibility requires more files.
 Keep handlers in the app that owns the feature. For example, use
 `stream/products.py` for FastStream events, `taskiq/products.py` for Taskiq
 jobs and `celery/products.py` for Celery tasks. Add only the sections you use.
-The feature command requires a modular project and an existing app. It previews
-or creates new files and rejects collisions before writing anything.
+The feature command requires a modular project and an existing app. It adds
+the service binding to the app's starter `providers.py`. If the CLI cannot
+identify the starter imports and provider, it leaves the file alone and tells
+you to register the service. Preview the changes with `--dry-run`.
 
 For projects generated with 0.5.0 or earlier, compare with a fresh starter
 before adopting this layout. Move the app's domain data and contracts into
-feature files, move providers and CLI modules into their section packages,
+feature files, keep bindings in `providers.py`, move CLI commands into `cli/`,
 and update imports and CLI registration. When splitting a worker module
 such as `stream.py`, move its handlers into `stream/<feature>.py`.
 Existing projects keep their files when the framework CLI is upgraded.

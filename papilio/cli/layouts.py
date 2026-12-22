@@ -23,7 +23,7 @@ class Layout(StrEnum):
                 "api/public.py": f"{owner}/api/{name}.py",
                 "domain/data.py": f"{owner}/domain/{name}.py",
                 "services/read.py": f"{owner}/services/{name}.py",
-                "providers.py": f"{owner}/providers/{name}.py",
+                "providers.py": f"{owner}/providers.py",
                 "cli.py": f"{owner}/cli/{name}.py",
             }
         if self is Layout.LAYERED:

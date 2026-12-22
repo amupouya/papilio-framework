@@ -3,8 +3,8 @@
 Each app owns a coherent area under `src/<package>/apps/<app>/`.
 Inside it, group every section by feature. Product data, types, errors
 and domain contracts belong together in `domain/products.py`. Use
-`services/products.py`, `api/products.py`, `cli/products.py` and
-`providers/products.py` for that feature's operations and interfaces.
+`services/products.py`, `api/products.py` and `cli/products.py` for that feature.
+The default app layout places bindings in `providers.py`.
 Keep infrastructure composition in `platform/` and process entrypoints
 in the package's root `cli/`.
 

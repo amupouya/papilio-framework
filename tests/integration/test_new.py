@@ -53,7 +53,7 @@ def test_new_will_not_overwrite_existing_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("layout", "route", "provider", "section"),
     [
-        ("modular", "health/api/health.py", "health/providers/health.py", "api"),
+        ("modular", "health/api/health.py", "health/providers.py", "api"),
         ("layered", "api/health.py", "providers/health.py", "api"),
         ("mvc", "controllers/health.py", "providers/health.py", "controllers"),
     ],

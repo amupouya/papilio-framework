@@ -79,7 +79,12 @@ def feature_files(
         )
         source_text = source.joinpath(f"{source_name}.tmpl").read_text(encoding="utf-8")
         template = Template(source_text)
-        output[path] = template.substitute(values)
+        if layout is Layout.MODULAR and filename == "providers.py":
+            output[path] = template.substitute(
+                values, contract=f".domain.{module}", service=f".services.{module}"
+            )
+        else:
+            output[path] = template.substitute(values)
     return output
 
 

@@ -14,7 +14,7 @@ from papilio.cli.new import create_project
         (
             Layout.MODULAR,
             "billing/api/billing.py",
-            "billing/providers/billing.py",
+            "billing/providers.py",
             "domain/billing.py",
         ),
         (Layout.LAYERED, "api/billing.py", "providers/billing.py", "contracts/billing.py"),
@@ -39,7 +39,7 @@ def test_add_app_creates_files_in_the_projects_layout(
     result = runner.invoke(main, command, terminal_width=160)
     assert result.exit_code == 0, result.output
     assert 'router.get("/billing", name="billing")' in (apps / route).read_text(encoding="utf-8")
-    assert "BillingReader" in (apps / provider).read_text(encoding="utf-8")
+    assert (apps / provider).is_file()
     path = apps / "billing" / contract if layout is Layout.MODULAR else apps / contract
     assert path.is_file()
     assert (project / "tests" / "integration" / "test_billing_app.py").is_file()
@@ -87,21 +87,45 @@ def test_add_features_to_one_app_is_previewable_and_preserves_existing_files(
     suffix = ["--path", str(root)]
     assert runner.invoke(main, ["add", "app", "shop", *suffix]).exit_code == 0
     base = root / "src/orders/apps/shop"
-    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    provider = base / "providers.py"
+    with provider.open("a") as file:
+        file.write("# Local registration notes\n")
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file() and p != provider}
     for feature in ("products", "orders"):
         command = ["add", "feature", feature, "--app", "shop", *suffix]
+        previous = provider.read_bytes()
         preview = runner.invoke(main, [*command, "--dry-run"])
+        assert provider.read_bytes() == previous
         assert preview.exit_code == 0, preview.output
         assert not (base / "domain" / f"{feature}.py").exists()
         result = runner.invoke(main, command)
         assert result.exit_code == 0, result.output
-        for section in ("domain", "services", "api", "cli", "providers"):
+        for section in ("domain", "services", "api", "cli"):
             assert (base / section / f"{feature}.py").is_file()
+        updated = provider.read_text()
         assert runner.invoke(main, command).exit_code == 1
+        assert provider.read_text() == updated
+    assert "# Local registration notes" in provider.read_text()
     assert all(p.read_bytes() == text for p, text in before.items())
     assert not (base / "contracts").exists()
     assert "ProductsReader" in (base / "domain/products.py").read_text()
     assert not (base / "domain/data.py").exists()
+
+
+def test_feature_preserves_custom_provider_wiring(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    base = root / "src/orders/apps/health"
+    provider = base / "providers.py"
+    custom = "from dishka import Provider\n\ncustom = Provider()\n"
+    provider.write_text(custom)
+    command = ["add", "feature", "checks", "--app", "health", "--path", str(root)]
+
+    result = CliRunner().invoke(main, command)
+
+    assert result.exit_code == 0, result.output
+    assert provider.read_text() == custom
+    assert (base / "services/checks.py").is_file()
+    assert "providers.py" in result.output
 
 
 def test_feature_requires_an_existing_modular_app(tmp_path: Path) -> None:

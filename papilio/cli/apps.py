@@ -39,8 +39,35 @@ def plan_app(root: Path, name: str, *, owner: str | None = None) -> dict[Path, s
             package=package, module=identity, slug=route, commands=command_args
         )
 
+    provider = apps / app / "providers.py" if app else None
+    if provider is not None and provider.is_file() and not provider.is_symlink():
+        addition = changes.pop(provider)
+        source = provider.read_text(encoding="utf-8")
+        updated = _extend_provider(source, addition)
+    else:
+        updated = None
     _check_paths(changes, apps, root)
+    if provider is not None and updated is not None:
+        changes[provider] = updated
     return changes
+
+
+def _extend_provider(source: str, addition: str) -> str | None:
+    """Extend the starter's imports and bindings, leaving custom wiring alone."""
+    header, imports, bindings = addition.split("\n\n")
+    declaration, registration = bindings.splitlines()
+    prefix, _, body = source.partition("\n\n")
+    existing, _, wiring = body.partition("\n\n")
+    if prefix != header or not wiring.startswith(declaration + "\n"):
+        return None
+    lines = existing.splitlines()
+    if not all(line.startswith(("from .domain.", "from .services.")) for line in lines):
+        return None
+    new_imports = imports.splitlines()
+    lines.extend(new_imports)
+    lines.sort()
+    merged = "\n".join(lines)
+    return f"{header}\n\n{merged}\n\n{wiring.rstrip()}\n{registration}\n"
 
 
 def _check_paths(changes: dict[Path, str], apps: Path, root: Path) -> None:
