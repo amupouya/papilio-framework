@@ -7,8 +7,6 @@ from importlib.resources import files
 from pathlib import Path
 from string import Template
 
-from .layouts import Layout
-
 ENGINES = {"taskiq": "Taskiq", "faststream": "FastStream", "celery": "Celery"}
 REDIS = "redis://127.0.0.1:6379/0"
 RABBIT = "amqp://guest:guest@127.0.0.1:5672/"
@@ -71,9 +69,10 @@ class Broker:
         if self.engine == "celery" and self.worker:
             values.update(broker_pool_limit=10, broker_pool_acquire_timeout=None)
         if self.engine == "taskiq" and self.transport not in {"memory", "zmq"}:
-            values["queue"] = self.name or "jobs"
+            queue = self.instance if self.name else "jobs"
+            values["queue"] = queue
             if self.transport == "nats-jetstream":
-                values["stream_name"] = self.name or "jobs"
+                values["stream_name"] = queue
                 values["stream_config"] = {"retention": "workqueue"}
                 values["consumer_config"] = {}
             if self.transport == "rabbit":
@@ -305,39 +304,17 @@ def processes(package: str, broker: Broker) -> dict[str, str]:
     return {process: f"papilio-faststream worker run {target}:create_app --factory"}
 
 
-def _health_module(layout: str, template: str) -> str:
-    paths = Layout(layout).feature_paths("health")
-    path = paths.get(template, paths["domain/data.py"])
-    return path.removesuffix(".py").replace("/", ".")
-
-
-def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
+def test_source(package: str, broker: Broker) -> str:
+    if broker.key == "taskiq-memory":
+        return _template("test-memory").substitute(package=package, instance=broker.instance) + "\n"
     if broker.key == "celery-memory":
-        module = _health_module(layout, "providers.py")
-        providers = f"{package}.apps.{module}"
-        test = _template("test-celery").substitute(
-            feature=feature, package=package, providers=providers
-        )
-        return test + "\n"
+        return _template("test-celery").substitute(package=package) + "\n"
     if broker.engine == "celery":
-        test = _template("test-celery-broker").substitute(
-            package=package, url=broker.url, feature=feature
-        )
-        return test + "\n"
+        return _template("test-celery-broker").substitute(package=package, url=broker.url) + "\n"
     if broker.key in {"taskiq-nats", "taskiq-nats-jetstream"}:
         return (
             _template(f"test-{broker.key}").substitute(
                 package=package, url=broker.url, instance=broker.instance
-            )
-            + "\n"
-        )
-    if broker.key == "taskiq-memory":
-        return (
-            _template("test-memory").substitute(
-                feature=feature,
-                package=package,
-                instance=broker.instance,
-                component=f', component="{broker.instance}"' if broker.name else "",
             )
             + "\n"
         )
@@ -355,41 +332,3 @@ def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
 
 def runtime_source() -> str:
     return _template("celery-runtime").substitute() + "\n"
-
-
-def handler(broker: Broker, package: str, layout: str) -> str:
-    if broker.engine == "celery":
-        contract = _health_module(layout, "contracts/services.py")
-        source = _template("celery-handler").substitute(
-            module=broker.module, prefix=broker.prefix, package=package, contract=contract
-        )
-        return source + "\n"
-    group = f"health_{broker.name}" if broker.name else "health"
-    options = {
-        "rabbit": f'queue="{group}.probe"',
-        "kafka": f'group_id="{group}"',
-        "confluent": f'group_id="{group}"',
-    }
-    destinations = {
-        "rabbit": f'exchange="{group}", routing_key="probe"',
-        "kafka": f'topic="{group}.probe"',
-        "confluent": f'topic="{group}.probe"',
-        "mqtt": f'topic="{group}/probe"',
-        "nats": f'subject="{group}.probe"',
-        "redis-list": f'list="{group}.probe"',
-        "redis-stream": f'stream="{group}.probe"',
-        "redis-pubsub": f'channel="{group}.probe"',
-    }
-    destination = destinations.get(broker.transport, "")
-    arguments = options.get(broker.transport, "")
-    return (
-        _template(f"{broker.engine}-handler").substitute(
-            module=broker.module,
-            prefix=broker.prefix,
-            router=broker.router,
-            group=group,
-            destination=destination,
-            options=arguments,
-        )
-        + "\n"
-    )

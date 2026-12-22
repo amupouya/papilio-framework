@@ -1,3 +1,4 @@
+from papilio_tasks.taskiq.brokers.nats import NatsRouter
 from pydantic import SecretStr
 
 from $package.platform.integrations.$instance import TaskiqConfig, build
@@ -12,6 +13,13 @@ def test_jetstream_worker_settings() -> None:
         consumer_config={"max_deliver": 3},
     )
     app = build(options, ("$package.apps",))
+    router = NatsRouter()
+
+    @router.task
+    async def probe() -> None:
+        pass
+
+    app.include_router(router)
     broker = app.create_broker()
     assert broker.subject == options.queue
     assert broker.stream_name == options.stream_name

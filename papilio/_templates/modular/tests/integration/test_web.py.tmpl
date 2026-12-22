@@ -7,20 +7,15 @@ from $package.platform.web import create_app
 
 
 @pytest.mark.anyio
-async def test_web_discovers_feature_and_installs_error_handlers() -> None:
+async def test_web_installs_error_handlers() -> None:
     app = create_app(Config(name="Example"))
     transport = ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),
         AsyncClient(transport=transport, base_url="http://test") as client,
     ):
-        health = await client.get("/health")
         missing = await client.get("/missing")
 
-    assert health.json() == {
-        "success": True,
-        "data": {"name": "Example", "status": "ok"},
-    }
     assert missing.status_code == 404
     assert missing.json() == {
         "success": False,
@@ -49,8 +44,6 @@ async def test_web_accepts_explicit_routers_and_configurable_discovery() -> None
         AsyncClient(transport=transport, base_url="http://test") as client,
     ):
         custom_response = await client.get("/custom")
-        health = await client.get("/health")
         docs = await client.get("/docs")
     assert custom_response.json() == "custom"
-    assert health.status_code == 404
     assert docs.status_code == 404

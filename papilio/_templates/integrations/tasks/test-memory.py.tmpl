@@ -1,16 +1,20 @@
 import pytest
-from papilio_tasks.taskiq.brokers.memory import InMemoryRunner
+from papilio_tasks.taskiq.brokers.memory import InMemoryRouter
 
-from $feature import ping
-from $package.cli.scope import command_scope
-from $package.platform.config import Config
-from $package.platform.integrations.$instance import TaskiqConfig
+from $package.platform.integrations.$instance import TaskiqConfig, build
 
 
 @pytest.mark.anyio
-async def test_taskiq_discovers_and_executes_health_task() -> None:
-    async with command_scope(Config($instance=TaskiqConfig())) as scope:
-        runner = await scope.get(InMemoryRunner$component)
-        job = await runner.task(ping).kiq()
+async def test_in_memory_worker_executes_a_registered_task() -> None:
+    router = InMemoryRouter()
+
+    @router.task
+    async def probe() -> str:
+        return "ok"
+
+    app = build(TaskiqConfig(), ())
+    app.include_router(router)
+    async with app.run() as runner:
+        job = await runner.task(probe).kiq()
         result = await job.wait_result(timeout=5)
         assert result.raise_for_error().return_value == "ok"

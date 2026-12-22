@@ -54,18 +54,18 @@ def _web_hooks(names: Sequence[str]) -> str:
             ]
         )
     if "ratelimit" in names:
-        lines.append("        if self.ratelimit is not None:")
         if "redis" in names:
             lines.extend(
                 [
-                    '            if self.ratelimit.backend == "redis" and self.redis is not None:',
-                    "                ratelimit_redis_setup.setup(app, self.ratelimit, container)",
-                    "            else:",
-                    "                ratelimit_setup.setup(app, self.ratelimit)",
+                    "        options = self.ratelimit",
+                    '        if options and options.backend == "redis" and self.redis is not None:',
+                    "            ratelimit_redis_setup.setup(app, options, container)",
+                    "        else:",
+                    "            ratelimit_setup.setup(app, options)",
                 ]
             )
         else:
-            lines.append("            ratelimit_setup.setup(app, self.ratelimit)")
+            lines.append("        ratelimit_setup.setup(app, self.ratelimit)")
     return "\n".join(lines) or "        pass"
 
 
@@ -169,26 +169,14 @@ def _processes(
 
 
 def _worker_files(
-    changes: dict[Path, str], base: Path, layout: str, key: str, *, installed: bool
+    changes: dict[Path, str], base: Path, key: str, *, installed: bool
 ) -> tuple[str, str]:
     name = task_recipes.integration_name(key)
     package = base.name
-    engine, _, alias = name.partition("_")
-    section = {"faststream": "stream", "aiogram": "bot"}.get(engine, engine)
-    example_name = f"health_{alias}" if alias else "health"
-    parts = ("health", section, example_name) if layout == "modular" else (section, example_name)
-    module = ".".join(parts)
-    feature = base / "apps"
-    handler = feature.joinpath(*parts).with_suffix(".py")
-    directory = handler.parent
-    while directory != feature:
-        init = directory / "__init__.py"
-        if not init.exists():
-            changes[init] = ""
-        directory = directory.parent
+    engine = name.partition("_")[0]
+    section = "stream" if engine == "faststream" else engine
     if name == "aiogram":
-        example = template("bot_handler").substitute()
-        source = template("aiogram").substitute(handler=module)
+        source = template("aiogram").substitute()
         test = template("test_aiogram").substitute(package=package)
         bot = template("bot").substitute()
         _new(changes, base / "cli/bot.py", bot, installed=installed)
@@ -196,13 +184,12 @@ def _worker_files(
     else:
         broker = task_recipes.broker_for(key)
         assert broker is not None
-        example = task_recipes.handler(broker, package, layout)
         if name == "celery":
             runtime = base / "platform" / "integrations" / "celery_runtime.py"
             content = task_recipes.runtime_source()
             _new(changes, runtime, content, installed=installed)
         source = task_recipes.adapter(broker, section)
-        test = task_recipes.test_source(package, broker, f"{package}.apps.{module}", layout)
+        test = task_recipes.test_source(package, broker)
         commands = {}
         legacy = installed and task_recipes.has_legacy_worker(base, name)
         if broker.worker and not legacy:
@@ -210,7 +197,6 @@ def _worker_files(
             content = task_recipes.process_source(broker)
             _new(changes, target, content, installed=installed)
             commands = task_recipes.processes(package, broker)
-    _new(changes, handler, example, installed=installed)
     if commands:
         _processes(changes, base, commands, installed=installed)
     return source, test
@@ -228,7 +214,6 @@ def _redis_pairs(selected: Sequence[str], additions: Sequence[str]) -> list[str]
 def integration_files(
     root: Path,
     package: str,
-    layout: str,
     current: Sequence[str],
     selected: Sequence[str],
     additions: Sequence[str],
@@ -246,7 +231,7 @@ def integration_files(
         name = task_recipes.integration_name(key)
         installed = key in current
         if key == "aiogram" or task_recipes.broker_for(key):
-            source, test = _worker_files(changes, base, layout, key, installed=installed)
+            source, test = _worker_files(changes, base, key, installed=installed)
         else:
             source = template(name).substitute()
             test = ""

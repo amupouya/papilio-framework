@@ -6,12 +6,11 @@ from $package.cli.main import create_cli
 from $package.platform.config import Config, RunConfig
 
 
-def test_cli_discovers_feature_command_and_runs_its_service() -> None:
+def test_cli_exposes_process_runner() -> None:
     app = create_cli(Config())
-    result = CliRunner().invoke(app, ["health", "show"])
-
+    result = CliRunner().invoke(app, ["run", "--help"])
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == "ok"
+    assert "--port" in result.output
 
 
 def test_missing_procfile_is_reported_on_stderr(tmp_path: Path) -> None:
@@ -22,11 +21,3 @@ def test_missing_procfile_is_reported_on_stderr(tmp_path: Path) -> None:
     assert "ERROR" in result.stderr
     assert "Procfile not found" in result.stderr
     assert not result.stdout
-
-
-def test_feature_help_only_shows_command_inputs() -> None:
-    app = create_cli(Config())
-    result = CliRunner().invoke(app, ["health", "show", "--help"])
-
-    assert result.exit_code == 0, result.output
-    assert "reader" not in result.stdout.lower()

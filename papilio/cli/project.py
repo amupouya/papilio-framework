@@ -180,7 +180,7 @@ def plan_add(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
         layout = settings.get("layout")
         if not isinstance(layout, str) or layout not in tuple(Layout):
             raise ValueError("tool.papilio.layout must be modular, layered or mvc.")
-        files = integration_files(root, package, layout, current, selected, additions)
+        files = integration_files(root, package, current, selected, additions)
         changes.update(files)
         settings_files = _config_files(root, entries)
         changes.update(settings_files)

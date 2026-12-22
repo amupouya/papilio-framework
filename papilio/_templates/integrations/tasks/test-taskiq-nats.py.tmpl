@@ -1,3 +1,4 @@
+from papilio_tasks.taskiq.brokers.nats import NatsRouter
 from pydantic import SecretStr
 
 from $package.platform.integrations.$instance import TaskiqConfig, build
@@ -6,6 +7,13 @@ from $package.platform.integrations.$instance import TaskiqConfig, build
 def test_workers_share_a_nats_queue_group() -> None:
     options = TaskiqConfig(url=SecretStr("$url"), queue="test.jobs")
     app = build(options, ("$package.apps",))
+    router = NatsRouter()
+
+    @router.task
+    async def probe() -> None:
+        pass
+
+    app.include_router(router)
     broker = app.create_broker()
     assert broker.subject == options.queue
     assert broker.queue == options.queue

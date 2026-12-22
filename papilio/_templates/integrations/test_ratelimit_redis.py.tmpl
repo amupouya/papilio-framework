@@ -3,10 +3,11 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from papilio_api.ratelimit import rate_limit
 from pydantic import SecretStr
 
 from $package.platform.config import Config
-from $package.platform.integrations.ratelimit import RateLimitConfig, rate_limit
+from $package.platform.integrations.ratelimit import RateLimitConfig
 from $package.platform.integrations.redis import RedisConfig
 from $package.platform.web import create_app
 
@@ -22,11 +23,16 @@ async def test_two_apps_share_one_quota() -> None:
     )
     for status in (200, 429):
         app = create_app(settings)
+
+        @app.get("/probe")
+        async def probe() -> str:
+            return "ok"
+
         async with (
             app.router.lifespan_context(app),
             AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
         ):
-            response = await client.get("/health")
+            response = await client.get("/probe")
             assert response.status_code == status
 
 
@@ -42,7 +48,13 @@ async def test_route_quota_is_shared_without_a_global_quota() -> None:
     for status in (200, 429):
         app = create_app(settings)
 
-        @app.get("/reports", dependencies=[rate_limit("1/minute", scope="reports")])
+        @app.get("/probe")
+        async def probe() -> str:
+            return "ok"
+
+
+        @app.get("/reports")
+        @rate_limit("1/minute")
         async def reports() -> str:
             return "ok"
 
@@ -52,4 +64,4 @@ async def test_route_quota_is_shared_without_a_global_quota() -> None:
         ):
             response = await client.get("/reports")
             assert response.status_code == status
-            assert (await client.get("/health")).status_code == 200
+            assert (await client.get("/probe")).status_code == 200

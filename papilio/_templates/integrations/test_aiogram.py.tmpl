@@ -3,7 +3,6 @@ from secrets import token_urlsafe
 import pytest
 from aiogram import Bot
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.methods import SendMessage
 from pydantic import AnyHttpUrl, SecretStr, ValidationError
 
 from $package.cli.bot import poll
@@ -29,20 +28,7 @@ async def test_runtime_bots_need_no_configured_token() -> None:
             assert telegram.session is not bale.session
 
             dispatcher = build_dispatcher()
-            update = {
-                "update_id": 1,
-                "message": {
-                    "message_id": 1,
-                    "date": 1700000000,
-                    "chat": {"id": 10, "type": "private"},
-                    "text": "/ping",
-                },
-            }
-            for bot in (bale, telegram):
-                reply = await dispatcher.feed_raw_update(bot, update)
-                assert isinstance(reply, SendMessage)
-                assert reply.bot is bot
-                assert reply.text == "pong"
+            assert dispatcher.resolve_used_update_types() == []
 
 
 @pytest.mark.anyio

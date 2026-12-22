@@ -9,14 +9,7 @@ from $package.cli.scope import command_scope
 from $package.platform.config import Config
 from $package.platform.integrations.celery import CeleryConfig
 from $package.platform.integrations.celery_runtime import async_task
-
-
-@pytest.mark.anyio
-async def test_celery_discovers_and_executes_health_task() -> None:
-    async with command_scope(Config(celery=CeleryConfig())) as scope:
-        app = await scope.get(InMemoryApp)
-        task = app.tasks["$feature.ping"]
-        assert task.delay().get(timeout=5) == "ok"
+from $package.platform.providers import providers
 
 
 class Resource:
@@ -50,7 +43,11 @@ async def test_worker_reuses_app_resources_and_closes_each_request(
 
     provider.provide(resource, scope=Scope.APP)
     provider.provide(request, scope=Scope.REQUEST)
-    monkeypatch.setattr("$providers.probe", provider, raising=False)
+    def bindings(config: Config, modules: list[str]) -> list[Provider]:
+        installed = providers(config, modules)
+        return [*installed, provider]
+
+    monkeypatch.setattr("$package.platform.integrations.celery_runtime.providers", bindings)
 
     async with command_scope(Config(celery=CeleryConfig())) as scope:
         app = await scope.get(InMemoryApp)

@@ -30,11 +30,7 @@ def test_new_writes_the_modular_project(tmp_path: Path) -> None:
     package = target / "src" / "orders_api"
     assert (package / "cli" / "Procfile").is_file()
     assert (package / "platform" / "web.py").is_file()
-    feature = package / "apps" / "health"
-    assert (feature / "api" / "health.py").is_file()
-    assert not (feature / "contracts").exists()
-    assert (feature / "domain" / "health.py").is_file()
-    assert (feature / "services" / "health.py").is_file()
+    assert list((package / "apps").iterdir()) == [package / "apps/__init__.py"]
     for group in ("unit", "integration", "runtime"):
         assert list((target / "tests" / group).glob("test_*.py"))
     for path in target.rglob("*.py"):
@@ -51,29 +47,19 @@ def test_new_will_not_overwrite_existing_files(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("layout", "route", "provider", "section"),
-    [
-        ("modular", "health/api/health.py", "health/providers.py", "api"),
-        ("layered", "api/health.py", "providers/health.py", "api"),
-        ("mvc", "controllers/health.py", "providers/health.py", "controllers"),
-    ],
+    ("layout", "section"), [("modular", "api"), ("layered", "api"), ("mvc", "controllers")]
 )
-def test_new_places_feature_files_in_selected_architecture(
-    tmp_path: Path, layout: str, route: str, provider: str, section: str
-) -> None:
+def test_new_starts_with_an_empty_app_package(tmp_path: Path, layout: str, section: str) -> None:
     target = tmp_path / "demo"
     result = CliRunner().invoke(main, ["new", "demo", "--layout", layout, "--path", str(target)])
 
     assert result.exit_code == 0, result.output
     apps = target / "src" / "demo" / "apps"
-    assert (apps / route).is_file()
-    assert (apps / provider).is_file()
-    assert (apps / "views" / "health.py").exists() == (layout == "mvc")
+    assert list(apps.iterdir()) == [apps / "__init__.py"]
     assert f"api: {section}" in (target / "config.yml").read_text()
     readme = (target / "README.md").read_text()
     assert f"`{layout}`" in readme
-    assert f"(src/demo/apps/{route})" in readme
-    assert f"(src/demo/apps/{provider})" in readme
+    assert "add feature" not in readme
     assert "papilio add app billing --dry-run" in readme
 
 

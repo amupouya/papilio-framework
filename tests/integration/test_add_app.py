@@ -13,9 +13,9 @@ from papilio.cli.new import create_project
     [
         (
             Layout.MODULAR,
-            "billing/api/billing.py",
+            "billing/api/__init__.py",
             "billing/providers.py",
-            "domain/billing.py",
+            "contracts/__init__.py",
         ),
         (Layout.LAYERED, "api/billing.py", "providers/billing.py", "contracts/billing.py"),
         (Layout.MVC, "controllers/billing.py", "providers/billing.py", "contracts/billing.py"),
@@ -38,11 +38,12 @@ def test_add_app_creates_files_in_the_projects_layout(
 
     result = runner.invoke(main, command, terminal_width=160)
     assert result.exit_code == 0, result.output
-    assert 'router.get("/billing", name="billing")' in (apps / route).read_text(encoding="utf-8")
+    assert (apps / route).read_text() == ""
     assert (apps / provider).is_file()
     path = apps / "billing" / contract if layout is Layout.MODULAR else apps / contract
     assert path.is_file()
-    assert (project / "tests" / "integration" / "test_billing_app.py").is_file()
+    assert not (project / "tests" / "integration" / "test_billing_app.py").exists()
+    assert all(not file.read_text() for file in apps.rglob("*.py") if file.name != "__init__.py")
     assert (project / "config.yml").read_bytes() == original_config
     assert (project / "pyproject.toml").read_bytes() == original_manifest
 
@@ -57,7 +58,7 @@ def test_layered_app_rejects_a_module_name_occupied_by_a_package(tmp_path: Path)
     project = create_project("orders-demo", tmp_path / "orders", Layout.LAYERED)
     apps = project / "src" / "orders_demo" / "apps"
     existing = apps / "api" / "billing"
-    existing.mkdir()
+    existing.mkdir(parents=True)
     (existing / "__init__.py").write_text("# existing API\n", encoding="utf-8")
 
     result = CliRunner().invoke(
@@ -79,74 +80,24 @@ def test_add_app_rejects_the_name_of_an_existing_cli_command(tmp_path: Path) -> 
     assert "not available" in result.output
 
 
-def test_add_features_to_one_app_is_previewable_and_preserves_existing_files(
-    tmp_path: Path,
-) -> None:
-    root = create_project("orders", tmp_path / "demo")
+def test_removed_feature_command_leaves_the_app_untouched(tmp_path: Path) -> None:
+    project = create_project("orders", tmp_path / "orders")
     runner = CliRunner()
-    suffix = ["--path", str(root)]
+    suffix = ["--path", str(project)]
     assert runner.invoke(main, ["add", "app", "shop", *suffix]).exit_code == 0
-    base = root / "src/orders/apps/shop"
+    base = project / "src/orders/apps/shop"
     provider = base / "providers.py"
-    with provider.open("a") as file:
-        file.write("# Local registration notes\n")
-    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file() and p != provider}
-    for feature in ("products", "orders"):
-        command = ["add", "feature", feature, "--app", "shop", *suffix]
-        previous = provider.read_bytes()
-        preview = runner.invoke(main, [*command, "--dry-run"])
-        assert provider.read_bytes() == previous
-        assert preview.exit_code == 0, preview.output
-        assert not (base / "domain" / f"{feature}.py").exists()
-        result = runner.invoke(main, command)
-        assert result.exit_code == 0, result.output
-        for section in ("domain", "services", "api", "cli"):
-            assert (base / section / f"{feature}.py").is_file()
-        updated = provider.read_text()
-        assert runner.invoke(main, command).exit_code == 1
-        assert provider.read_text() == updated
-    assert "# Local registration notes" in provider.read_text()
-    assert all(p.read_bytes() == text for p, text in before.items())
-    assert not (base / "contracts").exists()
-    assert "ProductsReader" in (base / "domain/products.py").read_text()
-    assert not (base / "domain/data.py").exists()
+    provider.write_text("# custom")
+    result = runner.invoke(main, ["add", "feature", "items", "--app", "shop", *suffix])
+    assert result.exit_code != 0
+    assert provider.read_text() == "# custom"
+    assert not (base / "domain/items.py").exists()
 
 
-def test_feature_preserves_custom_provider_wiring(tmp_path: Path) -> None:
-    root = create_project("orders", tmp_path / "demo")
-    base = root / "src/orders/apps/health"
-    provider = base / "providers.py"
-    custom = "from dishka import Provider\n\ncustom = Provider()\n"
-    provider.write_text(custom)
-    command = ["add", "feature", "checks", "--app", "health", "--path", str(root)]
-
-    result = CliRunner().invoke(main, command)
-
-    assert result.exit_code == 0, result.output
-    assert provider.read_text() == custom
-    assert (base / "services/checks.py").is_file()
-    assert "providers.py" in result.output
-
-
-def test_feature_requires_an_existing_modular_app(tmp_path: Path) -> None:
-    root = create_project("orders", tmp_path / "demo")
-    command = ["add", "feature", "products", "--app", "missing", "--path", str(root)]
-    result = CliRunner().invoke(main, command)
-    assert result.exit_code == 1 and "Create the app first" in result.output
-    assert not (root / "src/orders/apps/missing").exists()
-
-
-def test_feature_rejects_symlinked_section_without_writing(tmp_path: Path) -> None:
-    root = create_project("orders", tmp_path / "demo")
-    runner = CliRunner()
-    suffix = ["--path", str(root)]
-    assert runner.invoke(main, ["add", "app", "shop", *suffix]).exit_code == 0
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (root / "src/orders/apps/shop/tasks").symlink_to(outside, target_is_directory=True)
-    (root / "src/orders/apps/shop/domain").rename(root / "src/orders/apps/shop/old_domain")
-    (root / "src/orders/apps/shop/domain").symlink_to(outside, target_is_directory=True)
-    result = runner.invoke(main, ["add", "feature", "products", "--app", "shop", *suffix])
-    assert result.exit_code == 1
-    assert not list(outside.iterdir())
-    assert not (root / "src/orders/apps/shop/api/products.py").exists()
+def test_add_app_rejects_symlinked_layer(tmp_path: Path) -> None:
+    project = create_project("orders", tmp_path / "orders", Layout.LAYERED)
+    apps = project / "src/orders/apps"
+    (apps / "api").symlink_to(tmp_path, target_is_directory=True)
+    result = CliRunner().invoke(main, ["add", "app", "shop", "--path", str(project)])
+    assert result.exit_code != 0
+    assert not (tmp_path / "shop.py").exists()

@@ -10,7 +10,7 @@ $project run web
 In another terminal, check the running application.
 
 ```bash
-curl -sS http://127.0.0.1:8000/health
+curl -sS http://127.0.0.1:8000/openapi.json
 ```
 
 With no arguments, `$project` runs the processes listed under `run.processes`.
@@ -18,24 +18,12 @@ Add named commands in `src/$package/cli/Procfile` or set `run.procfile` to
 use another file. Select processes with `$project run NAME ...`.
 For a one-off port, use `$project run web --port 8081`.
 
-## Follow a feature
+## Add an app
 
-This project uses the `$layout` layout in `pyproject.toml`. Trace the
-[health route](src/$package/apps/$health_route_path) to the
-[service](src/$package/apps/$health_read_path) and its
-[provider](src/$package/apps/$health_provider_path). The
-[CLI command](src/$package/apps/$health_cli_path) calls the same service.
-Try `$project health show`. Settings, startup discovery and process-wide
-wiring live in [platform](src/$package/platform/).
-
-If you have the separate `papilio-framework` CLI, preview a new app with
-`papilio add app billing --dry-run`. Review the paths, then omit `--dry-run`.
-In a modular project, add capabilities inside an app with
-`papilio add feature products --app billing --dry-run`. Omit the flag to create
-`billing/domain/products.py`, `billing/services/products.py` and matching API
-and CLI files. The app shares `billing/providers.py` across features.
-Domain records and contracts share the feature file.
-Try `$project billing products show` or request `/billing/products`.
+The `$layout` project starts with an empty `src/$package/apps/` package.
+Preview `papilio add app billing --dry-run` and omit the flag to create it.
+Add your routes, services and provider bindings in the generated app.
+The platform discovers modules at startup.
 
 Add async commands with `@cli.command()` in the feature CLI file. Typer
 parses the arguments. Use `FromDishka[Service]` to inject a service from
@@ -74,8 +62,7 @@ For HTTPX use `httpx.max_connections` and `httpx.pool_timeout` in seconds.
 Each process owns its pools. Reuse injected clients across requests.
 
 For Celery with an external broker, set `celery.broker_pool_limit` and
-`celery.broker_pool_acquire_timeout` independently. Follow the generated
-health task to inject `FromDishka` services into an async handler using
+`celery.broker_pool_acquire_timeout` independently. Inject `FromDishka` services into an async handler using
 `@async_task` below `@router.task()`. The worker shares application clients
 and opens a separate request scope for each task.
 

@@ -1,20 +1,27 @@
 import pytest
+from fastapi import Request
 from httpx import ASGITransport, AsyncClient
 from papilio_api.fastapi import Controller, get
+from papilio_api.ratelimit import rate_limit
 
 from $package.platform.config import Config
-from $package.platform.integrations.ratelimit import RateLimitConfig, rate_limit
+from $package.platform.integrations.ratelimit import RateLimitConfig
 from $package.platform.web import create_app
 
 
 @pytest.mark.anyio
 async def test_quota_is_per_client() -> None:
     app = create_app(Config(ratelimit=RateLimitConfig(quota="1/minute")))
+
+    @app.get("/probe")
+    async def probe() -> str:
+        return "ok"
+
     async with app.router.lifespan_context(app):
         for address, status in [("127.0.0.1", 200), ("127.0.0.1", 429), ("127.0.0.2", 200)]:
             transport = ASGITransport(app=app, client=(address, 1234))
             async with AsyncClient(transport=transport, base_url="http://test") as client:
-                response = await client.get("/health")
+                response = await client.get("/probe")
                 assert response.status_code == status
                 if status == 429:
                     assert int(response.headers["Retry-After"]) > 0
@@ -23,10 +30,10 @@ async def test_quota_is_per_client() -> None:
 @pytest.mark.anyio
 async def test_route_quota_uses_its_own_key() -> None:
     app = create_app(Config(ratelimit=RateLimitConfig(quota="3/minute")))
-    limit = rate_limit("1/minute", scope="reports", key=lambda req: req.headers["x-client"])
 
-    @app.get("/reports", dependencies=[limit])
-    async def reports() -> str:
+    @app.get("/reports")
+    @rate_limit("1/minute", key=lambda request: request.headers["x-client"])
+    async def reports(request: Request) -> str:
         return "ok"
 
     async with (
@@ -39,10 +46,10 @@ async def test_route_quota_uses_its_own_key() -> None:
 
 
 @pytest.mark.anyio
-async def test_controller_quota_covers_its_routes() -> None:
+async def test_controller_limit_is_shared_across_path_values() -> None:
     class Reports(Controller):
         path = "/reports"
-        dependencies = [rate_limit("1/minute", scope="reports")]
+        limits = [rate_limit("1/minute")]
 
         @get("/{item}")
         async def detail(self, item: str) -> str:
@@ -56,3 +63,19 @@ async def test_controller_quota_covers_its_routes() -> None:
     ):
         assert (await client.get("/reports/one")).status_code == 200
         assert (await client.get("/reports/two")).status_code == 429
+
+@pytest.mark.anyio
+async def test_null_config_disables_limits() -> None:
+    app = create_app(Config(ratelimit=None))
+
+    @app.get("/probe")
+    @rate_limit("1/minute")
+    async def probe() -> str:
+        return "ok"
+
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        for _ in range(2):
+            assert (await client.get("/probe")).status_code == 200

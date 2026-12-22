@@ -12,4 +12,3 @@ def test_celery_composition() -> None:
     with build(options, ("$package.apps",)) as app:
         assert app.conf.broker_pool_limit == 3
         assert app.conf.broker_pool_acquire_timeout == 2
-        assert "$feature.ping" in app.tasks

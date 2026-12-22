@@ -9,11 +9,11 @@ from $package.platform.integrations.aiohttp import AiohttpConfig
 
 @pytest.mark.anyio
 async def test_aiohttp_lifetime() -> None:
-    async def health(request: web.Request) -> web.Response:
+    async def probe(request: web.Request) -> web.Response:
         return web.Response(text="ok")
 
     app = web.Application()
-    app.router.add_get("/health", health)
+    app.router.add_get("/probe", probe)
     async with TestServer(app) as server:
         options = AiohttpConfig(timeout=3, connect_timeout=1, limit=8, limit_per_host=2)
         async with command_scope(Config(aiohttp=options)) as scope:
@@ -24,6 +24,6 @@ async def test_aiohttp_lifetime() -> None:
             assert session.connector.limit == 8
             assert session.connector.limit_per_host == 2
             assert session is await scope.get(ClientSession)
-            async with session.get(server.make_url("/health")) as response:
+            async with session.get(server.make_url("/probe")) as response:
                 assert await response.text() == "ok"
         assert session.closed

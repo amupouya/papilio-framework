@@ -8,7 +8,7 @@ from string import Template
 from sys import stdlib_module_names
 
 from .agents import agent_files
-from .features import feature_files, write_new_files
+from .features import write_new_files
 from .integrations import installed_source
 from .layouts import Layout
 
@@ -41,14 +41,7 @@ def create_project(
         raise FileExistsError(f"Project path already exists: {target}")
     instructions = agent_files(target, layout, agents)
     sources = files("papilio").joinpath("_templates")
-    paths = layout.feature_paths("health")
-    service = paths["services/read.py"].removesuffix(".py").replace("/", ".")
     values = {
-        "health_service": f"{package}.apps.{service}",
-        "health_route_path": paths["api/public.py"],
-        "health_read_path": paths["services/read.py"],
-        "health_provider_path": paths["providers.py"],
-        "health_cli_path": paths["cli.py"],
         "project": slug,
         "package": package,
         "layout": layout.value,
@@ -58,9 +51,6 @@ def create_project(
     template_dir = sources.joinpath("modular")
     changes = _render(template_dir, target, values)
     changes[target / "src" / package / "platform" / "installed.py"] = installed_source([])
-    apps = target / "src" / package / "apps"
-    health = feature_files(apps, package, layout, "health", "health")
-    changes.update(health)
     changes[target / "config.yml"] = changes[target / "config.example.yml"]
     changes.update(instructions)
     write_new_files(changes, new_root=target)

@@ -1,11 +1,7 @@
-from collections.abc import Callable
-from functools import cache
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.params import Depends as Dependency
-from papilio_api.fastapi.middleware import MemoryLimit, RateLimit
-from papilio_api.ratelimit import Memory, Rule
+from fastapi import FastAPI
+from papilio_api.fastapi.middleware import MemoryLimit
 from pydantic import BaseModel, Field
 
 
@@ -15,35 +11,10 @@ class RateLimitConfig(BaseModel):
     prefix: str | None = Field(default=None, min_length=1)
 
 
-def rate_limit(
-    quota: str, *, scope: str, key: Callable[[Request], str] | None = None
-) -> Dependency:
-    """Apply a route or controller quota using the application's backend."""
-
-    async def check(request: Request) -> None:
-        if "route_limit" not in request.app.state:
-            return
-        policy = request.app.state.route_limit(quota, scope, key)
-        await policy(request)
-
-    return Depends(check)
-
-
-def bind_routes(app: FastAPI, rolling: Callable[[str], Rule]) -> None:
-    @cache
-    def policy(quota: str, scope: str, key: Callable[[Request], str] | None) -> RateLimit:
-        rule = rolling(quota)
-        if key is None:
-            return RateLimit(rule, scope=scope)
-        return RateLimit(rule, scope=scope, key=key)
-
-    app.state.route_limit = policy
-
-
-def setup(app: FastAPI, options: RateLimitConfig) -> None:
+def setup(app: FastAPI, options: RateLimitConfig | None) -> None:
+    if options is None:
+        app.add_middleware(MemoryLimit, enabled=False)
+        return
     if options.backend != "memory":
         raise ValueError("Shared quotas require papilio add ratelimit redis and enabled Redis.")
-    backend = Memory()
-    bind_routes(app, backend.rolling)
-    if options.quota is not None:
-        app.add_middleware(MemoryLimit, quota=backend.fixed(options.quota))
+    app.add_middleware(MemoryLimit, quota=options.quota)

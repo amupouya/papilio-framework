@@ -87,31 +87,22 @@ def list_capabilities(group: Annotated[str | None, typer.Argument()] = None) -> 
 
 @app.command()
 def add(
-    group: Annotated[
-        str, typer.Argument(help="App, feature, agents, tool, or a group from papilio list.")
-    ],
+    group: Annotated[str, typer.Argument(help="App, agents, tool, or a group from papilio list.")],
     options: Annotated[list[str] | None, typer.Argument()] = None,
     broker: Annotated[str | None, typer.Option(help="Task broker.")] = None,
     name: Annotated[
         str | None, typer.Option("--name", help="Separate Taskiq or FastStream instance.")
     ] = None,
-    app_name: Annotated[str | None, typer.Option("--app", help="Owner of a new feature.")] = None,
     path: Annotated[Path, typer.Option(help="Project directory.")] = Path("."),
     dry_run: Annotated[bool, typer.Option(help="Preview without editing files.")] = False,
 ) -> None:
     """Add an app, agent instructions, dependency, integration or development tool.
 
-    Add a capability with papilio add feature products --app shop.
+    Create an empty app with papilio add app shop.
     See papilio list integration. Combine clients with papilio add integration
     aiohttp grpc. Choose a worker with papilio add tasks taskiq --broker redis.
     """
     root = path.absolute()
-    if group == "feature" and name is None:
-        _add_feature(root, options or [], app_name, broker, dry_run=dry_run)
-        return
-    if app_name is not None:
-        error = ValueError("Use --app with papilio add feature NAME.")
-        _failed(error)
     if group == "agents":
         if broker is not None or name is not None or not options:
             error = ValueError("Usage: papilio add agents AGENT [AGENT ...]")
@@ -203,33 +194,17 @@ def _add_agents(root: Path, agents: list[str], *, dry_run: bool) -> None:
         raise typer.Exit(1)
 
 
-def _add_feature(
-    root: Path, options: list[str], owner: str | None, broker: str | None, *, dry_run: bool
-) -> None:
-    if broker is not None or len(options) != 1 or owner is None:
-        error = ValueError("Usage: papilio add feature NAME --app APP")
-        _failed(error)
-    _add_app(root, options[0], dry_run=dry_run, owner=owner)
-
-
-def _add_app(root: Path, name: str, *, dry_run: bool, owner: str | None = None) -> None:
+def _add_app(root: Path, name: str, *, dry_run: bool) -> None:
     terminal = Terminal()
     try:
-        changes = plan_app(root, name, owner=owner)
-        if owner and not any(file.name == "providers.py" for file in changes):
-            terminal.message(
-                f"Custom providers.py preserved. Register the {name} service in {owner} manually."
-            )
+        changes = plan_app(root, name)
         rows: list[tuple[str, str]] = []
         for file in changes:
             action = "Updated" if file.exists() else "Created"
             rows.append(("Preview" if dry_run else action, file.relative_to(root).as_posix()))
         if not dry_run:
             with installation(terminal, "Creating app files", 1) as advance:
-                if owner:
-                    apply_changes(root, changes)
-                else:
-                    write_new_files(changes)
+                write_new_files(changes)
                 advance("App files are ready")
     except (ValueError, OSError, ParseError) as exc:
         _failed(exc)

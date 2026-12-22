@@ -8,8 +8,6 @@ from aiogram.client.telegram import TelegramAPIServer
 from dishka import Provider, Scope
 from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr, model_validator
 
-from ...apps.$handler import health_router
-
 Platform = Literal["telegram", "bale", "custom"]
 
 
@@ -49,9 +47,7 @@ class BotFactory:
 
 
 def build_dispatcher() -> Dispatcher:
-    dispatcher = Dispatcher()
-    dispatcher.include_router(health_router())
-    return dispatcher
+    return Dispatcher()
 
 
 def provider(options: AiogramConfig) -> Provider:

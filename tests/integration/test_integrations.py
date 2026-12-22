@@ -83,12 +83,7 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
     assert "ratelimit_setup.setup(" in bindings
     assert (sources / "platform/faststream.py").is_file()
     assert not (sources / "platform/taskiq.py").exists()
-    for section in ("taskiq", "stream", "celery", "bot"):
-        path = f"{section}/health.py"
-        if layout is Layout.MODULAR:
-            path = f"health/{path}"
-        assert (sources / "apps" / path).is_file()
-    assert not (sources / "apps/health/tasks").exists()
+    assert list((sources / "apps").iterdir()) == [sources / "apps/__init__.py"]
     after = snapshot(root)
     assert runner.invoke(main, command).exit_code == 0
     assert snapshot(root) == after
@@ -111,7 +106,7 @@ def test_each_task_broker_builds_native_modules(tmp_path: Path, key: str) -> Non
     source = adapter.read_text()
     assert broker.module in source
     section = "stream" if broker.engine == "faststream" else broker.engine
-    assert (base / "apps/health" / section / "health.py").is_file()
+    assert list((base / "apps").iterdir()) == [base / "apps/__init__.py"]
     assert f'feature_modules(roots, "{section}")' in source
     assert (root / "tests/integration" / f"test_{broker.engine}.py").is_file()
     worker = base / "platform" / f"{broker.engine}.py"
@@ -160,7 +155,7 @@ def test_cache_backend_is_one_command(tmp_path: Path, backend: str) -> None:
         "platform/installed.py",
         "platform/integrations/grpc.py",
         "platform/taskiq.py",
-        "apps/health/taskiq/health.py",
+        "platform/integrations/taskiq.py",
         "cli/Procfile",
     ],
 )
@@ -234,16 +229,16 @@ def test_doctor_checks_http_pool_options(tmp_path: Path, name: str, field: str, 
 
 @pytest.mark.parametrize("layout", Layout)
 @pytest.mark.parametrize("broker", ["memory", "redis-list"])
-def test_celery_shares_the_health_contract(tmp_path: Path, layout: Layout, broker: str) -> None:
+def test_celery_installs_runtime_without_an_app(
+    tmp_path: Path, layout: Layout, broker: str
+) -> None:
     root = create_project("orders", tmp_path / "demo", layout)
     base = root / "src/orders"
     runtime = base / "platform/integrations/celery_runtime.py"
     assert not runtime.exists()
     recipe = select("tasks", ["celery"], broker)
     apply_changes(root, plan_add(root, recipe))
-    handler = "health/celery/health.py" if layout is Layout.MODULAR else "celery/health.py"
-    source = (base / "apps" / handler).read_text()
-    assert "FromDishka[HealthReader]" in source
+    assert not (base / "apps/health").exists()
     assert runtime.is_file()
     assert not doctor(root)
     assert not plan_add(root, recipe)
@@ -340,3 +335,14 @@ def test_invalid_worker_name_leaves_project_unchanged(tmp_path: Path, name: str)
     )
     assert result.exit_code == 1
     assert snapshot(root) == before
+
+
+def test_named_jobs_queue_is_independent_of_default_worker(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    for instance in (None, "jobs"):
+        options = select("tasks", ["taskiq"], "nats-jetstream", instance=instance)
+        apply_changes(root, plan_add(root, options))
+    config = (root / "config.yml").read_text()
+    assert "queue: jobs\n" in config
+    assert "queue: taskiq_jobs\n" in config
+    assert "stream_name: taskiq_jobs\n" in config

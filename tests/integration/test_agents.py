@@ -120,10 +120,8 @@ def test_layout_snapshot_and_apps_without_source(
     result = CLI.invoke(main, ["add", "app", "billing", "--path", str(root)])
     assert result.exit_code == 0, result.output
     apps = root / "src/orders/apps"
-    for name in ("health", "billing"):
-        for relative in layout.feature_paths(name).values():
-            assert (apps / relative).is_file()
-        assert (apps / name).exists() == (layout is Layout.MODULAR)
+    assert not (apps / "health").exists()
+    assert (apps / "billing").exists() == (layout is Layout.MODULAR)
     platform = root / "src/orders/platform/config.py"
     platform.write_text("# local edit\n", encoding="utf-8")
     result = CLI.invoke(main, ["reset", "platform", "--apply", "--path", str(root)])
@@ -387,6 +385,8 @@ def test_bundled_handbook_is_self_contained(tmp_path: Path, layout: Layout) -> N
         for candidate in Layout:
             assert (f"## {candidate} placement" in body.lower()) == (candidate == layout)
 
+    result = CLI.invoke(main, ["add", "app", "billing", "--path", str(root)])
+    assert result.exit_code == 0, result.output
     check_claude_rules(root)
 
 

@@ -14,9 +14,9 @@ from papilio.cli.quality import check_paths
 @pytest.mark.parametrize(
     ("layout", "layer", "paths"),
     [
-        (Layout.MODULAR, "api", ("billing/api", "health/api")),
-        (Layout.LAYERED, "api", ("api/billing.py", "api/health.py")),
-        (Layout.MVC, "controllers", ("controllers/billing.py", "controllers/health.py")),
+        (Layout.MODULAR, "api", ("billing/api", "inventory/api")),
+        (Layout.LAYERED, "api", ("api/billing.py", "api/inventory.py")),
+        (Layout.MVC, "controllers", ("controllers/billing.py", "controllers/inventory.py")),
     ],
 )
 def test_scopes_apply_the_apps_and_layer_intersection(
@@ -24,7 +24,8 @@ def test_scopes_apply_the_apps_and_layer_intersection(
 ) -> None:
     root = create_project("shop", tmp_path / "shop", layout)
     write_new_files(plan_app(root, "billing"))
-    scope = check_paths(root, ["billing", "health", "billing"], [layer])
+    write_new_files(plan_app(root, "inventory"))
+    scope = check_paths(root, ["billing", "inventory", "billing"], [layer])
     base = Path("src/shop/apps")
 
     assert scope == [base / path for path in paths]
