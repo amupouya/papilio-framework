@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from aiohttp import ClientSession, ClientTimeout, TCPConnector
 from dishka import Provider, Scope
@@ -14,7 +14,7 @@ class AiohttpConfig(BaseModel, allow_inf_nan=False):
 
 
 def provider(options: AiohttpConfig) -> Provider:
-    async def session() -> AsyncIterator[ClientSession]:
+    async def session() -> AsyncGenerator[ClientSession]:
         timeout = ClientTimeout(total=options.timeout, connect=options.connect_timeout)
         connector = TCPConnector(
             limit=options.limit,

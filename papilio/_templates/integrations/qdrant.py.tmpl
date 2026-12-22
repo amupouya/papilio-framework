@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from dishka import Provider, Scope
 from pydantic import BaseModel, SecretStr
@@ -12,7 +12,7 @@ class QdrantConfig(BaseModel):
 def provider(options: QdrantConfig) -> Provider:
     from papilio_vector.qdrant import AsyncQdrant
 
-    async def store() -> AsyncIterator[AsyncQdrant]:
+    async def store() -> AsyncGenerator[AsyncQdrant]:
         if options.url is None:
             client = AsyncQdrant.memory()
         else:

@@ -1,0 +1,37 @@
+from dishka import make_async_container
+from papilio_tasks.taskiq.dependencies.dishka import TaskiqProvider, setup_dishka
+from taskiq import AsyncBroker, TaskiqEvents, TaskiqScheduler, TaskiqState
+
+from .config import load_config
+from .discovery import feature_modules
+from .integrations.taskiq import build
+from .providers import providers
+
+
+def create_broker() -> AsyncBroker:
+    settings = load_config()
+    if settings.taskiq is None:
+        raise ValueError("Enable taskiq before starting its worker.")
+
+    discovery = settings.discovery
+    app = build(settings.taskiq, discovery.roots)
+    broker = app.create_broker()
+    modules = feature_modules(discovery.roots, discovery.providers)
+    bindings = providers(settings, modules[discovery.providers])
+    container = make_async_container(*bindings, TaskiqProvider())
+    setup_dishka(container, broker)
+
+    @broker.on_event(TaskiqEvents.WORKER_SHUTDOWN)
+    async def close_container(state: TaskiqState) -> None:
+        await container.close()
+
+    return broker
+
+
+def create_scheduler() -> TaskiqScheduler:
+    settings = load_config()
+    if settings.taskiq is None:
+        raise ValueError("Enable taskiq before starting its scheduler.")
+
+    app = build(settings.taskiq, settings.discovery.roots)
+    return app.create_scheduler()

@@ -22,7 +22,7 @@ from .integrations import (
     read_selection,
 )
 from .layouts import Layout
-from .task_recipes import BROKERS, entrypoints
+from .task_recipes import BROKERS, has_legacy_worker
 
 
 class _Yaml(Protocol):
@@ -336,7 +336,13 @@ def _check_worker_files(base: Path, key: str) -> list[str]:
     if key not in BROKERS:
         return []
     broker = BROKERS[key]
-    paths = [Path("cli") / name for name in entrypoints(broker)]
+    paths: list[Path] = []
+    legacy = has_legacy_worker(base, broker.engine)
+    if broker.worker and not legacy:
+        paths.append(Path("platform") / f"{broker.engine}.py")
+    if legacy and broker.engine == "taskiq":
+        scheduler = Path("cli/taskiq_scheduler.py")
+        paths.append(scheduler)
     if broker.engine == "celery":
         runtime = Path("platform/integrations/celery_runtime.py")
         paths.append(runtime)

@@ -190,7 +190,8 @@ def _worker_files(
         example = template("bot_handler").substitute()
         source = template("aiogram").substitute(handler=module)
         test = template("test_aiogram").substitute(package=package)
-        entrypoints = {"bot.py": template("bot").substitute()}
+        bot = template("bot").substitute()
+        _new(changes, base / "cli/bot.py", bot, installed=installed)
         commands = {"bot": f"python -m {package}.cli.bot"}
     else:
         broker = task_recipes.BROKERS[key]
@@ -201,11 +202,14 @@ def _worker_files(
             _new(changes, runtime, content, installed=installed)
         source = task_recipes.adapter(broker, layout)
         test = task_recipes.test_source(package, broker, f"{package}.apps.{module}", layout)
-        entrypoints = task_recipes.entrypoints(broker)
-        commands = task_recipes.processes(package, broker) if broker.worker else {}
+        commands = {}
+        legacy = installed and task_recipes.has_legacy_worker(base, name)
+        if broker.worker and not legacy:
+            target = base / "platform" / f"{name}.py"
+            content = task_recipes.process_source(name)
+            _new(changes, target, content, installed=installed)
+            commands = task_recipes.processes(package, broker)
     _new(changes, handler, example, installed=installed)
-    for file, text in entrypoints.items():
-        _new(changes, base / "cli" / file, text, installed=installed)
     if commands:
         _processes(changes, base, commands, installed=installed)
     return source, test

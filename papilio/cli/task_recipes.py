@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from importlib.resources import files
+from pathlib import Path
 from string import Template
 
 from .layouts import Layout
@@ -127,28 +128,26 @@ def _construct(broker: Broker) -> str:
 
 
 def adapter(broker: Broker, layout: str) -> str:
-    native = broker.engine == "faststream" or broker.key == "taskiq-rabbit"
-    stdlib = ""
-    imports = [f"import {broker.module} as transport"]
-    if native:
-        imports.append("from dishka import Provider")
-        imports.append(f"from {broker.module}.dishka import {broker.prefix}ProducerProvider")
-        provider = f"    return {broker.prefix}ProducerProvider(build(options, roots))"
+    construct = _construct(broker)
+    imports = [f"import {broker.module} as transport", "from dishka import Provider, Scope"]
+    if broker.engine == "celery":
+        stdlib = "from collections.abc import Generator\n"
+        provider = _template("celery").substitute(prefix=broker.prefix)
     else:
-        imports.append("from dishka import Provider, Scope")
-        if broker.engine == "celery":
-            stdlib = "from collections.abc import Iterator\n"
-            provider = _template("celery").substitute(prefix=broker.prefix)
-        else:
-            stdlib = "from collections.abc import AsyncIterator\n"
-            runner = broker.transport == "memory"
-            provider = _template("producer").substitute(
-                producer="InMemoryRunner" if runner else f"{broker.prefix}Producer",
-                method="run" if runner else "producer",
-            )
-            if broker.transport in {"sqs", "aio-sqs"}:
-                kind = "capo" if broker.transport == "sqs" else "aio"
-                imports.append(f"from {broker.module}.{kind} import SQSBroker, SQSQueue")
+        stdlib = "from collections.abc import AsyncGenerator\n"
+        runner = broker.transport == "memory"
+        # FastStream sends events without registering the worker's subscriptions.
+        source = "app = build(options, roots)"
+        if broker.engine == "faststream":
+            source = construct.strip()
+        provider = _template("producer").substitute(
+            source=source,
+            producer="InMemoryRunner" if runner else f"{broker.prefix}Producer",
+            method="run" if runner else "producer",
+        )
+        if broker.transport in {"sqs", "aio-sqs"}:
+            kind = "capo" if broker.transport == "sqs" else "aio"
+            imports.append(f"from {broker.module}.{kind} import SQSBroker, SQSQueue")
     imports.append("from papilio_tools.discovery import get, load_modules")
     if broker.engine == "celery" and broker.worker:
         imports.append("from pydantic import BaseModel, NonNegativeInt, PositiveFloat, SecretStr")
@@ -170,7 +169,6 @@ def adapter(broker: Broker, layout: str) -> str:
         section = "tasks"
         modules = 'sections["tasks"]'
     headers = "\n".join(imports)
-    construct = _construct(broker)
     return (
         _template("app")
         .substitute(
@@ -189,32 +187,31 @@ def adapter(broker: Broker, layout: str) -> str:
     )
 
 
-def entrypoints(broker: Broker) -> dict[str, str]:
-    if not broker.worker:
-        return {}
-    roles = ["worker", "scheduler"] if broker.engine == "taskiq" else ["worker"]
-    return {
-        f"{broker.engine}_{role}.py": _template(f"{broker.engine}-{role}").substitute() + "\n"
-        for role in roles
-    }
+def has_legacy_worker(base: Path, engine: str) -> bool:
+    """Keep existing projects on their original Procfile targets."""
+    worker = base / "cli" / f"{engine}_worker.py"
+    target = base / "platform" / f"{engine}.py"
+    return worker.is_file() and not target.exists()
+
+
+def process_source(engine: str) -> str:
+    return _template(f"{engine}-app").substitute() + "\n"
 
 
 def processes(package: str, broker: Broker) -> dict[str, str]:
     engine = broker.engine
-    target = f"{package}.cli.{engine}_worker"
+    target = f"{package}.platform.{engine}"
     if engine == "taskiq":
-        commands = {
-            engine: f"papilio-tasks broker run {target}:broker",
-            "taskiq-beat": f"papilio-tasks scheduler beat {package}.cli.taskiq_scheduler:scheduler",
+        return {
+            engine: f"papilio-tasks broker run {target}:create_broker",
+            "taskiq-beat": f"papilio-tasks scheduler beat {target}:create_scheduler",
         }
-    elif engine == "celery":
-        commands = {
+    if engine == "celery":
+        return {
             engine: f"papilio-celery worker run {target}:app",
             "celery-beat": f"papilio-celery scheduler beat {target}:app",
         }
-    else:
-        commands = {engine: f"papilio-faststream worker run {target}:app"}
-    return commands
+    return {engine: f"papilio-faststream worker run {target}:create_app --factory"}
 
 
 def _health_module(layout: str, template: str) -> str:
@@ -236,6 +233,8 @@ def test_source(package: str, broker: Broker, feature: str, layout: str) -> str:
             package=package, url=broker.url, feature=feature
         )
         return test + "\n"
+    if broker.key == "taskiq-nats":
+        return _template("test-taskiq-nats").substitute(package=package, url=broker.url) + "\n"
     if broker.key == "taskiq-memory":
         return _template("test-memory").substitute(feature=feature, package=package) + "\n"
     arguments = "" if broker.url is None else f'url=SecretStr("{broker.url}")'

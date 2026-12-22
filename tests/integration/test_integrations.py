@@ -81,8 +81,8 @@ def test_all_integrations_coexist_and_repeat(tmp_path: Path, layout: Layout) -> 
     assert "bot: python -m orders.cli.bot" in (sources / "cli/Procfile").read_text()
     assert "token" not in (root / "config.example.yml").read_text().lower()
     assert "ratelimit_setup.setup(" in bindings
-    assert (sources / "cli/faststream_worker.py").is_file()
-    assert not (sources / "cli/taskiq_worker.py").exists()
+    assert (sources / "platform/faststream.py").is_file()
+    assert not (sources / "platform/taskiq.py").exists()
     for section in ("taskiq", "stream", "celery", "bot"):
         path = f"{section}/health.py"
         if layout is Layout.MODULAR:
@@ -112,10 +112,13 @@ def test_each_task_broker_builds_native_modules(tmp_path: Path, key: str) -> Non
     adapter = base / "platform/integrations" / f"{broker.engine}.py"
     assert broker.module in adapter.read_text()
     assert (root / "tests/integration" / f"test_{broker.engine}.py").is_file()
-    worker = base / "cli" / f"{broker.engine}_worker.py"
+    worker = base / "platform" / f"{broker.engine}.py"
     assert worker.is_file() == broker.worker
+    assert not (base / "cli" / f"{broker.engine}_worker.py").exists()
     procfile = (base / "cli/Procfile").read_text()
     assert (f"{broker.engine}:" in procfile) == broker.worker
+    if broker.worker:
+        assert f"orders.platform.{broker.engine}:" in procfile
     assert not plan_add(root, options)
     assert not doctor(root)
 
@@ -154,7 +157,7 @@ def test_cache_backend_is_one_command(tmp_path: Path, backend: str) -> None:
     [
         "platform/installed.py",
         "platform/integrations/grpc.py",
-        "cli/taskiq_worker.py",
+        "platform/taskiq.py",
         "apps/health/tasks/health/taskiq.py",
         "cli/Procfile",
     ],
@@ -262,3 +265,40 @@ def test_celery_broker_pool_is_configured_only_for_external_workers(tmp_path: Pa
     eager = create_project("local", tmp_path / "local")
     apply_changes(eager, plan_add(eager, select("tasks", ["celery"])))
     assert "broker_pool" not in (eager / "config.yml").read_text()
+
+
+@pytest.mark.parametrize(
+    ("key", "command"),
+    [
+        (
+            "faststream-nats",
+            "papilio-faststream worker run orders.platform.faststream:create_app --factory",
+        ),
+        ("taskiq-nats", "papilio-tasks broker run orders.platform.taskiq:create_broker"),
+        ("taskiq-nats", "papilio-tasks scheduler beat orders.platform.taskiq:create_scheduler"),
+        ("celery-rabbit", "papilio-celery worker run orders.platform.celery:app"),
+        ("celery-rabbit", "papilio-celery scheduler beat orders.platform.celery:app"),
+    ],
+)
+def test_procfile_runs_platform_entrypoints(tmp_path: Path, key: str, command: str) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    options = select("integration", [key])
+    apply_changes(root, plan_add(root, options))
+    procfile = root / "src/orders/cli/Procfile"
+    assert command in procfile.read_text()
+
+
+def test_existing_worker_is_not_moved_on_repeat(tmp_path: Path) -> None:
+    root = create_project("orders", tmp_path / "demo")
+    options = select("integration", ["faststream-nats"])
+    apply_changes(root, plan_add(root, options))
+    base = root / "src/orders"
+    (base / "platform/faststream.py").rename(base / "cli/faststream_worker.py")
+    procfile = base / "cli/Procfile"
+    procfile.write_text(
+        procfile.read_text().replace(
+            "orders.platform.faststream:create_app --factory", "orders.cli.faststream_worker:app"
+        )
+    )
+    assert not plan_add(root, options)
+    assert not doctor(root)

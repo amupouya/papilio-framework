@@ -1,5 +1,5 @@
 from asyncio import get_running_loop
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 import pytest
 from dishka import FromDishka, Provider, Scope
@@ -34,14 +34,14 @@ async def test_worker_reuses_app_resources_and_closes_each_request(
     events: list[str] = []
     provider = Provider()
 
-    async def resource() -> AsyncIterator[Resource]:
+    async def resource() -> AsyncGenerator[Resource]:
         events.append("open")
         try:
             yield Resource()
         finally:
             events.append("close")
 
-    async def request(resource: Resource) -> AsyncIterator[Request]:
+    async def request(resource: Resource) -> AsyncGenerator[Request]:
         events.append("begin")
         try:
             yield Request()

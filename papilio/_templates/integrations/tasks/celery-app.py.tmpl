@@ -1,8 +1,8 @@
 from celery.signals import worker_process_shutdown, worker_shutdown
 
-from ..platform.config import load_config
-from ..platform.integrations.celery import build
-from ..platform.integrations.celery_runtime import TaskRuntime
+from .config import load_config
+from .integrations.celery import build
+from .integrations.celery_runtime import TaskRuntime
 
 settings = load_config()
 if settings.celery is None:

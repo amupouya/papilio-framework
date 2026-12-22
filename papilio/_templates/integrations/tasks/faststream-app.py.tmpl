@@ -1,0 +1,19 @@
+from faststream import FastStream
+
+from .config import load_config
+from .discovery import feature_modules
+from .integrations.faststream import build
+from .providers import providers
+
+
+def create_app() -> FastStream:
+    settings = load_config()
+    if settings.faststream is None:
+        raise ValueError("Enable faststream before starting its worker.")
+
+    discovery = settings.discovery
+    modules = feature_modules(discovery.roots, discovery.providers)
+    bindings = providers(settings, modules[discovery.providers])
+    app = build(settings.faststream, discovery.roots)
+    app.use_dishka(*bindings)
+    return app

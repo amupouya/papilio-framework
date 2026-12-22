@@ -1,0 +1,11 @@
+from pydantic import SecretStr
+
+from $package.platform.integrations.taskiq import TaskiqConfig, build
+
+
+def test_workers_share_a_nats_queue_group() -> None:
+    options = TaskiqConfig(url=SecretStr("$url"), queue="test.jobs")
+    app = build(options, ("$package.apps",))
+    broker = app.create_broker()
+    assert broker.subject == options.queue
+    assert broker.queue == options.queue

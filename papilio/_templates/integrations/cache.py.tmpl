@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
@@ -26,7 +26,7 @@ def provider(options: CacheConfig) -> Provider:
 
 
 @asynccontextmanager
-async def bind(container: AsyncContainer, enabled: bool) -> AsyncIterator[None]:
+async def bind(container: AsyncContainer, enabled: bool) -> AsyncGenerator[None]:
     backend = await container.get(CacheBackend) if enabled else None
     with cache.bind(backend):
         yield

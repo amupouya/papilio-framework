@@ -317,8 +317,9 @@ recipes. Backend alternatives and package-only extras remain separate choices.
 
 `pyproject.toml` records the selection under `tool.papilio.integrations`.
 The CLI maintains `platform/installed.py`. Customize the individual adapters
-in `platform/integrations/`, declare feature handlers under `apps/` and keep
-process entrypoints under `cli/`. Repeating a recipe preserves local edits
+in `platform/integrations/` and declare feature handlers under `apps/`. The
+Procfile in `cli/` launches the web and task targets in `platform/`.
+Repeating a recipe preserves local edits
 to its adapter. A conflicting new file or edited registry stops the update.
 
 For a 0.3.0 or earlier starter, generate a fresh project with the same layout
@@ -440,6 +441,31 @@ sections. Each exports a native `router`. In modular projects these modules live
 `apps/health/tasks/health/<engine>.py`. Each engine discovers its own modules.
 Bot handlers live under `apps/health/bot/health.py`. Startup discovers the handlers and
 the provider exposes the corresponding producer or app.
+
+Each external task engine has one import target module next to `platform/web.py`.
+The process names stay the same across transports.
+
+| Process | Target in the orders example |
+| --- | --- |
+| `faststream` | `orders.platform.faststream:create_app --factory` |
+| `taskiq` | `orders.platform.taskiq:create_broker` |
+| `taskiq-beat` | `orders.platform.taskiq:create_scheduler` |
+| `celery` and `celery-beat` | `orders.platform.celery:app` |
+
+The worker registers subscribers. A FastStream producer opens on first use
+and publishes without loading subscribers. With Taskiq on Core NATS,
+`taskiq.queue` selects the default subject and queue group. Workers in one
+group share jobs. Start the worker before publishing to Core NATS.
+
+If Honcho logs `SIGKILL` when stopping a Taskiq worker after delivery, check
+that the broker has time to shut down. On supported platforms, the optional
+`taskiq[uv]` extra lets the native worker run with uvloop. Test shutdown with
+your workload before deploying.
+
+Existing projects keep their original CLI targets on repeated adds. To move
+an existing worker, compare a fresh project with the same engine and broker,
+copy its platform module, and update the corresponding Procfile commands
+together. Preserve any local startup and shutdown hooks.
 
 Only `web` starts by default. External transports add worker names to the
 Procfile. Start `taskiq-beat` or `celery-beat` separately when schedules are

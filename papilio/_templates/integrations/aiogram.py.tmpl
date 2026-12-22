@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Literal, Self
 
@@ -63,7 +63,7 @@ def provider(options: AiogramConfig) -> Provider:
     token = options.token
     if token is not None:
 
-        async def open_bot(bots: BotFactory) -> AsyncIterator[Bot]:
+        async def open_bot(bots: BotFactory) -> AsyncGenerator[Bot]:
             async with bots.create(token, platform=options.platform) as bot:
                 yield bot
 

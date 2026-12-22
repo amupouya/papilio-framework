@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from dishka import Provider, Scope
 from grpc import aio, ssl_channel_credentials
@@ -11,7 +11,7 @@ class GrpcConfig(BaseModel):
 
 
 def provider(options: GrpcConfig) -> Provider:
-    async def channel() -> AsyncIterator[aio.Channel]:
+    async def channel() -> AsyncGenerator[aio.Channel]:
         if options.tls:
             client = aio.secure_channel(options.target, ssl_channel_credentials())
         else:

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from dishka import Provider, Scope
 from httpx import AsyncClient, Limits, Timeout
@@ -15,7 +15,7 @@ class HttpxConfig(BaseModel, allow_inf_nan=False):
 
 
 def provider(options: HttpxConfig) -> Provider:
-    async def session() -> AsyncIterator[AsyncClient]:
+    async def session() -> AsyncGenerator[AsyncClient]:
         limits = Limits(
             max_connections=options.max_connections,
             max_keepalive_connections=options.max_keepalive_connections,

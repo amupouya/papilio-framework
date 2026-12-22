@@ -1,9 +1,0 @@
-from ..platform.config import load_config
-from ..platform.integrations.taskiq import build
-
-settings = load_config()
-if settings.taskiq is None:
-    raise ValueError("Enable taskiq before starting its scheduler.")
-
-app = build(settings.taskiq, settings.discovery.roots)
-scheduler = app.create_scheduler()
