@@ -1,7 +1,7 @@
 # Modular starter
 
 `papilio new orders` creates a project with an executable web process,
-one feature and tests.
+an empty application package and tests.
 
 ```text
 orders/
@@ -22,12 +22,8 @@ orders/
 │   │   ├── integrations/
 │   │   ├── providers.py
 │   │   └── web.py
-│   └── apps/health/
-│       ├── api/health.py
-│       ├── domain/health.py
-│       ├── services/health.py
-│       ├── cli/health.py
-│       └── providers.py
+│   └── apps/
+│       └── __init__.py
 └── tests/
     ├── unit/
     ├── integration/
@@ -40,13 +36,10 @@ shutdown. `platform/web.py` composes FastAPI, discovers feature routers, and
 owns its Dishka container. `platform/providers.py` selects infrastructure
 providers and is shared by the web and operator commands.
 
-Each app groups a coherent area under `apps/<app>/`. Inside it, group each
-section by capability. For example, product data, types, errors and domain
-contracts live together in `domain/products.py`. Use `services/products.py`,
-`api/products.py` and `cli/products.py` for operations and interfaces. The app
-registers dependencies in `providers.py`. Add storage and worker modules when needed.
-The generated README
-links to the health route, service, provider and CLI for the selected layout.
+Run `papilio add app shop` to create the first app. Use `domain/` for
+business types, `contracts/` for public contracts, `services/` for
+operations and `api/` for routes. Register dependencies in `providers.py`.
+Add CLI commands and worker handlers when needed.
 
 ## Configure and run
 
@@ -122,8 +115,7 @@ papilio new store --layout mvc
 All three projects use the same platform and process runner. Modular keeps
 each app under `apps/<app>`, with feature files inside its sections. Layered groups features by concerns such
 as `apps/api` and `apps/services`. MVC adds `apps/controllers`, `apps/models`
-and `apps/views`. Each generated starter contains the same health service,
-a discovered route, a Dishka provider and a feature CLI command.
+and `apps/views`. Every starter can run before you create the first app.
 
 From a generated project, inspect the available capabilities and preview
 only what the feature requires.
@@ -225,7 +217,7 @@ guides. Claude's scoped rules point to the same files for matching HTTP,
 data, execution, CLI and verification paths. The selected layout and project
 decisions govern placement throughout.
 
-To check discovery, ask the client to preview adding a feature without
+To check discovery, ask the client to preview adding an app without
 writing files, identify the installed import for blocking I/O and show
 which files and commands it consulted. Compare its answer with
 `papilio add app billing --dry-run` and the application's Python environment.
@@ -313,7 +305,7 @@ recipes. Backend alternatives and package-only extras remain separate choices.
 | `papilio add integration neo4j qdrant chroma` | A graph connection and async vector clients. Qdrant uses memory until a URL is configured. |
 | `papilio add cache layered` | A local cache over the app's Redis client. |
 | `papilio add ratelimit` | A process-local HTTP quota. |
-| `papilio add aiogram` | A bot factory, a sample `/ping` handler and an optional polling process. |
+| `papilio add aiogram` | A bot factory, an empty dispatcher and an optional polling process. |
 | `papilio add tasks all` | Taskiq and Celery in memory, plus FastStream with RabbitMQ. |
 
 `pyproject.toml` records the selection under `tool.papilio.integrations`.
@@ -367,63 +359,21 @@ to check the YAML. Environment overrides use the same fields, for example
 
 ## Add capabilities inside an app
 
-The modular layout supports several capabilities inside one app.
-
 ```bash
+papilio add app shop --dry-run
 papilio add app shop
-papilio add feature products --app shop --dry-run
-papilio add feature products --app shop
-papilio add feature orders --app shop
-python -m pip install --group test -e .
-python -m pytest
 ```
 
-```text
-apps/shop/
-├── domain/
-│   ├── shop.py
-│   ├── products.py
-│   └── orders.py
-├── services/
-│   ├── shop.py
-│   ├── products.py
-│   └── orders.py
-├── api/
-│   ├── shop.py
-│   ├── products.py
-│   └── orders.py
-├── cli/
-│   ├── shop.py
-│   ├── products.py
-│   └── orders.py
-└── providers.py
-```
-
-The app's starter capability is named after the app. A new product capability
-gets an independent `/shop/products` route and `orders shop products show`
-command, alongside `/shop` and `orders shop show`. It includes a test exercising
-both interfaces. Domain data and its protocol share `domain/products.py`.
-Split a feature file into a package when the responsibility requires more files.
-
-Keep handlers in the app that owns the feature. For example, use
-`stream/products.py` for FastStream events, `taskiq/products.py` for Taskiq
-jobs and `celery/products.py` for Celery tasks. Add only the sections you use.
-The feature command requires a modular project and an existing app. It adds
-the service binding to the app's starter `providers.py`. If the CLI cannot
-identify the starter imports and provider, it leaves the file alone and tells
-you to register the service. Preview the changes with `--dry-run`.
-
-For projects generated with 0.5.0 or earlier, compare with a fresh starter
-before adopting this layout. Move the app's domain data and contracts into
-feature files, keep bindings in `providers.py`, move CLI commands into `cli/`,
-and update imports and CLI registration. When splitting a worker module
-such as `stream.py`, move its handlers into `stream/<feature>.py`.
-Existing projects keep their files when the framework CLI is upgraded.
+With the modular layout this creates empty Python packages for `api`,
+`contracts`, `domain`, `infra` and `services`, plus `shop/providers.py`.
+Write only the modules the app needs. Adding integrations leaves existing
+apps untouched. The CLI no longer generates individual features or edits
+your app's providers.
 
 ## Write a feature command
 
-The generated `apps/shop/cli/products.py` declares `cli = Commands()`.
-Append a command to that file and run `orders shop products details`.
+Create `apps/shop/cli/products.py` with `cli = Commands()` and import your reader.
+Add the command below and run `orders shop products details`.
 
 ```python
 @cli.command()
@@ -464,12 +414,10 @@ orders run web taskiq
 `papilio add tasks faststream --broker kafka` and
 `papilio add tasks celery --broker rabbit` add independent engines. Set their
 connection details separately. Task broker URLs are independent of `redis.url`.
-Check the generated health handlers in the `taskiq`, `stream` and `celery`
-sections. Each exports a native `router`. In a modular project, Taskiq loads
-`apps/health/taskiq/health.py`, FastStream loads `apps/health/stream/health.py`
-and Celery loads `apps/health/celery/health.py`.
-Bot handlers live under `apps/health/bot/health.py`. Startup discovers the handlers and
-the provider exposes the corresponding producer or app.
+Declare your own handlers under `apps/shop/taskiq/`, `apps/shop/stream/` or
+`apps/shop/celery/`. Export the native `router` in each module. Register a
+real task before starting a broker that requires a nonempty queue. Worker
+recipes install infrastructure and tests without creating app files.
 
 Each external task engine has one import target module next to `platform/web.py`.
 The process names stay the same across transports.
@@ -500,7 +448,7 @@ orders run taskiq taskiq-reports faststream-events
 
 The default worker loads `router`. The two named workers load
 `reports_router` from the `taskiq` section and `events_router` from `stream`.
-Their configuration sections and Dishka components are `taskiq_reports`
+Named Taskiq queues and streams default to the full instance name. Their configuration sections and Dishka components are `taskiq_reports`
 and `faststream_events`. For example, use
 `await scope.get(RedisListProducer, component="taskiq_reports")`.
 The scheduler for `taskiq-reports` is `taskiq-reports-beat`.
@@ -546,21 +494,22 @@ Use an external broker for work crossing process boundaries.
 ### Use async services in a Celery task
 
 Run `papilio add tasks celery --broker redis`, reinstall the project and run
-`orders run celery`. The generated health task calls the same service as the
-web route. In the feature's Celery module, keep the generated router and
-place `@async_task` immediately below `@router.task()`.
+`orders run celery` after registering a task. In your app's Celery module,
+place `@async_task` immediately below `@router.task()`. For example, use a
+reader provided by your app and its native Celery router.
 
 ```python
 from dishka import FromDishka
 
-from orders.apps.health.domain.health import HealthReader
+from orders.apps.shop.contracts.reports import ReportReader
 from orders.platform.integrations.celery_runtime import async_task
 
 
 @router.task()
 @async_task
-async def ping(reader: FromDishka[HealthReader]) -> str:
-    return reader.read().status
+async def summary(reader: FromDishka[ReportReader]) -> str:
+    result = await reader.summary()
+    return result
 ```
 
 Publish only the business arguments. Dishka resolves the annotated
@@ -610,44 +559,33 @@ ratelimit:
   prefix: orders-production
 ```
 
-The fixed quota covers every HTTP route, including health checks, by client
-address. Verify the trusted proxy configuration before relying on that
-address. Use a distinct prefix per deployment sharing Redis. Set
-`ratelimit.quota: null` to keep route limits while disabling the global
-quota. Set `ratelimit: null` to disable both.
-
-The generated `rate_limit` dependency uses the configured backend for rolling
-quotas. Add it to a controller, router or individual endpoint. The controller
-and endpoint quotas below both apply alongside the global quota.
+The global quota covers HTTP requests by client IP. Verify trusted proxy
+settings and use a unique Redis prefix per deployment. Set `quota: null`
+to keep just group and route limits. Set `ratelimit: null` to disable both.
 
 ```python
-from papilio_api.fastapi import Controller, get
-
-from orders.platform.integrations.ratelimit import rate_limit
+from papilio_api.fastapi import Controller, Router, get
+from papilio_api.ratelimit import rate_limit
 
 
 class Reports(Controller):
     path = "/reports"
-    dependencies = [rate_limit("30/minute", scope="reports")]
+    limits = [rate_limit("30/minute")]
 
-    @get(
-        "/{report_id}",
-        dependencies=[
-            rate_limit(
-                "5/minute",
-                scope="reports.download",
-                key=lambda request: request.path_params["report_id"],
-            )
-        ],
-    )
-    async def download(self, report_id: str) -> str:
-        return report_id
+    @get("/{item}")
+    @rate_limit("5/minute", key=lambda _, item: item)
+    async def detail(self, item: int) -> int:
+        return item
+
+
+router = Router(prefix="/exports", limits=[rate_limit("10/minute")])
 ```
 
-By default the key is the client address. A custom key receives a request
-and returns a string. For account limits, resolve a trusted identity before
-the limit runs. Keep scopes distinct for independent counters. A plain string
-on Papilio API's native `rate_limit=` decorator uses its own local strategy.
+The controller shares one quota across its routes. The endpoint selector
+receives the handler arguments after validation. Group keys receive the
+request. The default identity is the client IP. See
+[Papilio API rate limits](https://github.com/amupouya/papilio-api/blob/main/docs/rate-limit.md)
+for scopes, shared counters and algorithms.
 
 ## Use bots with or without a configured token
 
@@ -752,14 +690,10 @@ Run these commands from the project's directory.
 papilio add app billing --dry-run
 papilio add app billing
 orders run web
-orders billing show
 ```
 
-The feature's public route is available at `/billing`. Papilio generates a
-controller or router, typed data, a service contract and implementation, a
-Dishka provider, and a feature command. The project layout determines where
-each file goes. MVC also gets a view. The generated integration checks verify
-the new route and command.
+Papilio creates empty app files in the selected layout. Add routes, CLI
+commands and tests as you implement the app.
 
 The command reads the package name and architecture from `[tool.papilio]`
 in `pyproject.toml`. A conflicting path is reported before generation.
@@ -774,8 +708,8 @@ checks and Pyright. It uses the project `.venv` when available. Use
 
 ```bash
 papilio check
-papilio check --app health
-papilio check --app billing --app health
+papilio check --app shop
+papilio check --app billing --app shop
 papilio check --layer api --tool pyright
 papilio check --app billing --layer services --tool ruff --fix
 ```

@@ -22,17 +22,10 @@ python -m pip install -e .
 orders run web
 ```
 
-In another terminal:
-
-```console
-$ curl -sS http://127.0.0.1:8000/health
-{"data":{"name":"orders","status":"ok"},"success":true}
-```
-
-The starter discovers routers, feature providers, and CLI commands. Set the
-host, port, process selection, and database connection in `config.yml`.
-Project commands, including `orders health show`, run with the project's
-Dishka bindings. [Configure and run a generated app](docs/README.md#configure-and-run)
+Open [the API docs](http://127.0.0.1:8000/docs) and run
+`papilio add app billing` to create your first app. The starter discovers
+routers, providers and CLI commands. Select processes and configure the
+server in `config.yml`. [Configure and run a generated app](docs/README.md#configure-and-run)
 
 ## Build your way
 

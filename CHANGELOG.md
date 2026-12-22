@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+- Start with an empty apps package in all layouts. Create an empty app with
+  `papilio add app`. The feature command and automatic provider edits are gone.
+- Install Taskiq, FastStream, Celery and bot infrastructure without adding
+  sample handlers. Keep test-only handlers inside the tests.
+- Run multiple named Taskiq and FastStream workers. Configure broker options
+  and choose Core NATS or NATS JetStream for Taskiq.
+- Use Papilio API 0.2 with Redis or memory quotas. Set `limits` on controllers
+  and routers and use `@rate_limit` on handlers. The project keeps the
+  configured backend even with no global quota.
+- Existing projects keep their app files. Review generated integrations and
+  [worker entrypoints](docs/README.md#run-background-work) before upgrading.
+
 ## 0.6.0
 
 - Generate async feature commands with `papilio-cli[dishka]` 0.2.

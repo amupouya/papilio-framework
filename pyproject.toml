@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "papilio-framework"
-version = "0.6.0"
+version = "0.7.0"
 description = "Application framework for the Papilio ecosystem"
 readme = "README.md"
 license = "MIT"
