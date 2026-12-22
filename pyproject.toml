@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "packaging>=24,<27",
-    "papilio-cli>=0.1.0,<0.2",
+    "papilio-cli>=0.2.0,<0.3",
     "papilio-tools>=0.4.0,<0.5",
     "ruamel.yaml>=0.18,<0.20",
     "tomlkit>=0.13,<1",

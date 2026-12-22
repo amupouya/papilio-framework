@@ -1,4 +1,5 @@
 from importlib.resources import files
+from json import dumps
 from pathlib import Path
 from string import Template
 
@@ -34,7 +35,7 @@ def plan_app(root: Path, name: str, *, owner: str | None = None) -> dict[Path, s
         identity = f"{app}_{module}" if app else module
         route = f"{app.replace('_', '-')}/{slug}" if app else slug
         commands = [app.replace("_", "-"), slug, "show"] if app else [slug, "show"]
-        command_args = repr(commands)
+        command_args = dumps(commands)
         changes[checks / f"test_{identity}_app.py"] = template.substitute(
             package=package, module=identity, slug=route, commands=command_args
         )

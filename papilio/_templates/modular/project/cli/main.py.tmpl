@@ -1,14 +1,23 @@
+from collections import defaultdict
+from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Annotated
 
 import typer
+from papilio_cli.commands import Commands
 from papilio_tools.discovery import load_modules, objects
 
 from ..platform.config import Config, load_config
 from ..platform.discovery import feature_modules
 from .run import run_processes
+from .scope import command_scope
 
 
-def create_cli(config: Config | None = None) -> typer.Typer:
+def create_cli(
+    config: Config | None = None,
+    *,
+    error_handlers: Mapping[type[Exception], Callable[..., str]] | None = None,
+) -> typer.Typer:
     settings = load_config() if config is None else config
     cli = typer.Typer(
         name=settings.name,
@@ -39,20 +48,18 @@ def create_cli(config: Config | None = None) -> typer.Typer:
 
     discovery = settings.discovery
     sections = feature_modules(discovery.roots, discovery.cli)
-    groups: dict[str, typer.Typer] = {}
-    children: list[tuple[str, str, typer.Typer]] = []
+    scope = partial(command_scope, settings)
+    groups: defaultdict[str, typer.Typer] = defaultdict(typer.Typer)
     for module in load_modules(*sections[discovery.cli]):
-        owner = $cli_owner
-        owner = owner.replace("_", "-")
-        for commands in objects(module, typer.Typer):
-            feature = commands.info.name
-            if feature is not None and feature != owner:
-                children.append((owner, feature, commands))
-            else:
-                groups[owner] = commands
-    for owner, feature, commands in children:
-        group = groups.setdefault(owner, typer.Typer())
-        group.add_typer(commands, name=feature)
-    for owner, commands in groups.items():
-        cli.add_typer(commands, name=owner)
+        for commands in objects(module, Commands):
+            owner = $cli_owner
+            feature = module.__name__.rsplit(".", 1)[-1]
+            group = groups[owner]
+            if feature != owner:
+                child = typer.Typer()
+                group.add_typer(child, name=feature.replace("_", "-"))
+                group = child
+            commands.register(group, scope, error_handlers=error_handlers)
+    for name, group in groups.items():
+        cli.add_typer(group, name=name.replace("_", "-"))
     return cli

@@ -13,7 +13,7 @@ class Layout(StrEnum):
     @property
     def cli_owner(self) -> str:
         if self is Layout.MODULAR:
-            return 'module.__name__.rsplit(".cli.", 1)[0].rsplit(".", 1)[-1]'
+            return 'module.__name__.rsplit(f".{discovery.cli}.", 1)[0].rsplit(".", 1)[-1]'
         return 'module.__name__.rsplit(".", 1)[-1]'
 
     def feature_paths(self, name: str, *, app: str | None = None) -> dict[str, str]:

@@ -22,3 +22,11 @@ def test_missing_procfile_is_reported_on_stderr(tmp_path: Path) -> None:
     assert "ERROR" in result.stderr
     assert "Procfile not found" in result.stderr
     assert not result.stdout
+
+
+def test_feature_help_only_shows_command_inputs() -> None:
+    app = create_cli(Config())
+    result = CliRunner().invoke(app, ["health", "show", "--help"])
+
+    assert result.exit_code == 0, result.output
+    assert "reader" not in result.stdout.lower()

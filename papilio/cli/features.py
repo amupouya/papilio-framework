@@ -57,7 +57,6 @@ def feature_files(
     if app is not None:
         owner_slug = app.replace("_", "-")
         values["slug"] = f"{owner_slug}/{slug}"
-    values["cli_slug"] = slug
     if layout is Layout.MVC:
         values["view_import"] = f"\nfrom {names['view.py']} import {module}_view"
         values["view"] = f"{module}_view(status)"
@@ -79,7 +78,9 @@ def feature_files(
         )
         source_text = source.joinpath(f"{source_name}.tmpl").read_text(encoding="utf-8")
         template = Template(source_text)
-        if layout is Layout.MODULAR and filename == "providers.py":
+        if layout is Layout.MODULAR and filename == "cli.py":
+            output[path] = template.substitute(values, contract=f"..domain.{module}")
+        elif layout is Layout.MODULAR and filename == "providers.py":
             output[path] = template.substitute(
                 values, contract=f".domain.{module}", service=f".services.{module}"
             )

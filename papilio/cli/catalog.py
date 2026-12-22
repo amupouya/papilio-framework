@@ -318,8 +318,8 @@ _PACKAGES = (
             "celery-pydantic",
         ),
     ),
-    Capability("cli", "rich", "papilio-cli>=0.1.0,<0.2", "Papilio terminal presentation."),
-    *_extras("cli", "papilio-cli", ">=0.1.0,<0.2", ("click",)),
+    Capability("cli", "rich", "papilio-cli>=0.2.0,<0.3", "Papilio terminal presentation."),
+    *_extras("cli", "papilio-cli", ">=0.2.0,<0.3", ("click", "dishka")),
 )
 
 
