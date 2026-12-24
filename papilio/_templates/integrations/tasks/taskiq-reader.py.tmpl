@@ -1,0 +1,9 @@
+    if redis is None:
+        raise ValueError("Enable redis for $instance results.")
+
+    async def open_reader() -> AsyncGenerator[ResultReader[object]]:
+        factory = partial(result_backend, options.results, redis)
+        async with open_results(factory) as reader:
+            yield reader
+
+    bindings.provide(open_reader)

@@ -1,9 +1,9 @@
     def broker(
         url: str, exchange: transport.Exchange, queues: list[transport.Queue]
     ) -> transport.AioPikaBroker:
-        return transport.AioPikaBroker(
+        ${create}transport.AioPikaBroker(
             url, exchange=exchange, task_queues=queues, **options.broker_options
-        )
+        )${attach}
 
     app = transport.RabbitApp(
         options.url.get_secret_value(),

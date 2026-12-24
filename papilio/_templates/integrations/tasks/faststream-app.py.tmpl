@@ -1,4 +1,4 @@
-from faststream import FastStream
+$imports
 
 from .config import load_config
 from .discovery import feature_modules
@@ -15,5 +15,5 @@ def create_app() -> FastStream:
     modules = feature_modules(discovery.roots, discovery.providers)
     bindings = providers(settings, modules[discovery.providers])
     app = build(settings.$instance, discovery.roots)
-    app.use_dishka(*bindings)
+$setup
     return app

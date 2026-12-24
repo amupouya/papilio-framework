@@ -1,8 +1,8 @@
     def broker(queues: tuple[str, ...]) -> SQSBroker:
-        return SQSBroker(
+        ${create}SQSBroker(
             [SQSQueue(name=q) for q in queues],
             aws_region_name=options.region,
             **options.broker_options,
-        )
+        )${attach}
 
     app = transport.SQSApp(queue=options.queue, broker_factory=broker)

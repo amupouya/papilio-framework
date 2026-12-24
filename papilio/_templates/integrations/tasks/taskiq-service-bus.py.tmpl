@@ -4,8 +4,8 @@
     def broker(
         destinations: tuple[transport.Destination, ...], source: transport.Source | None
     ) -> transport.ServiceBusBroker:
-        return transport.ServiceBusBroker(
+        ${create}transport.ServiceBusBroker(
             client, destinations=destinations, source=source, **options.broker_options
-        )
+        )${attach}
 
     app = transport.ServiceBusApp(destination=transport.Queue(options.queue), broker_factory=broker)

@@ -1,0 +1,9 @@
+    def result_backend(client: $client) -> RedisResultBackend:
+        ttl = timedelta(seconds=options.results.ttl)
+        return RedisResultBackend(client, ttl=ttl, namespace=options.results.namespace)
+
+    def result_reader(backend: RedisResultBackend) -> ResultReader:
+        return ResultReader(backend)
+
+    bindings.provide(result_backend)
+    bindings.provide(result_reader)

@@ -1,0 +1,8 @@
+    container = make_async_container(*bindings)
+    setup_dishka(container, app, finalize_container=True)
+
+    @app.on_startup
+    async def install_results() -> None:
+        backend = await container.get(RedisResultBackend$component)
+        middleware = ResultMiddleware(backend)
+        app.add_middleware(middleware)

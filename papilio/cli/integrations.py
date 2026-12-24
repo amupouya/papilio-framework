@@ -71,6 +71,11 @@ def _web_hooks(names: Sequence[str]) -> str:
 
 def installed_source(selected: Sequence[str]) -> str:
     names = sorted(task_recipes.integration_name(key) for key in selected)
+    result_workers = {
+        broker.instance
+        for key in selected
+        if (broker := task_recipes.broker_for(key)) and broker.results
+    }
     shared = "cache" in names and "redis" in names
     modules = list(names)
     if "redis" in names:
@@ -104,6 +109,13 @@ def installed_source(selected: Sequence[str]) -> str:
                 if name.partition("_")[0] in task_recipes.ENGINES
                 else f"self.{name}"
             )
+            if name in result_workers:
+                providers.append("            if self.redis is None:")
+                providers.append(
+                    f'                raise ValueError("Enable redis for {name} results.")'
+                )
+                if name.partition("_")[0] == "taskiq":
+                    args += ", self.redis"
             providers.append(f"            bindings.append({name}_setup.provider({args}))")
     providers.append("        return bindings")
     caching = "cache" in names
@@ -211,6 +223,49 @@ def _redis_pairs(selected: Sequence[str], additions: Sequence[str]) -> list[str]
     return pairs
 
 
+def _enable_results(changes: dict[Path, str], base: Path, old: str, new: str) -> None:
+    """Upgrade only untouched generated modules, leaving custom code intact."""
+    before = task_recipes.broker_for(old)
+    after = task_recipes.broker_for(new)
+    assert before and after
+    section = "stream" if before.engine == "faststream" else before.engine
+    platform = base / "platform"
+    adapter = platform / "integrations" / f"{before.instance}.py"
+    if (
+        adapter.is_symlink()
+        or not adapter.is_file()
+        or _read(adapter) != task_recipes.adapter(before, section)
+    ):
+        raise ValueError(f"Cannot enable results on a missing or edited integration: {adapter}")
+    changes[adapter] = task_recipes.adapter(after, section)
+    if before.worker:
+        target = platform / f"{before.instance}.py"
+        if (
+            target.is_symlink()
+            or not target.is_file()
+            or _read(target) != task_recipes.process_source(before)
+        ):
+            raise ValueError(f"Cannot enable results on a missing or edited worker: {target}")
+        changes[target] = task_recipes.process_source(after)
+
+
+def _integration_templates(name: str, package: str) -> tuple[str, str]:
+    source = template(name).substitute()
+    test = ""
+    if name in {
+        "ratelimit",
+        "cache",
+        "redis",
+        "db",
+        "aiohttp",
+        "grpc",
+        "httpx",
+        "qdrant",
+    }:
+        test = template(f"test_{name}").substitute(package=package)
+    return source, test
+
+
 def integration_files(
     root: Path,
     package: str,
@@ -227,25 +282,20 @@ def integration_files(
     if selected != current:
         changes[registry] = installed_source(selected)
     tests = root / "tests" / "integration"
-    for key in dict.fromkeys(additions):
+    previous = {task_recipes.integration_name(key): key for key in current}
+    requested = {task_recipes.integration_name(key) for key in additions}
+    for key in selected:
         name = task_recipes.integration_name(key)
-        installed = key in current
+        if name not in requested:
+            continue
+        installed = name in previous
+        if installed and key != previous[name]:
+            _enable_results(changes, base, previous[name], key)
+            continue
         if key == "aiogram" or task_recipes.broker_for(key):
             source, test = _worker_files(changes, base, key, installed=installed)
         else:
-            source = template(name).substitute()
-            test = ""
-            if name in {
-                "ratelimit",
-                "cache",
-                "redis",
-                "db",
-                "aiohttp",
-                "grpc",
-                "httpx",
-                "qdrant",
-            }:
-                test = template(f"test_{name}").substitute(package=package)
+            source, test = _integration_templates(name, package)
         _new(changes, directory / f"{name}.py", source, installed=installed)
         if test and tests.is_dir():
             _new(changes, tests / f"test_{name}.py", test, installed=installed)
@@ -280,7 +330,13 @@ def merge_selection(current: Sequence[str], additions: Sequence[object]) -> list
         if not isinstance(key, str) or key not in DEFAULTS and not task_recipes.broker_for(key):
             raise ValueError(f"Unknown integration: {key!r}.")
         name = task_recipes.integration_name(key)
-        if selected.setdefault(name, key) != key:
+        existing = selected.setdefault(name, key)
+        if existing == key:
+            continue
+        if existing.replace("+redis", "") == key.replace("+redis", ""):
+            if "+redis" in key:
+                selected[name] = key
+        else:
             raise ValueError(
                 f"Choose one {name} broker per name. Use --name for a separate worker."
             )

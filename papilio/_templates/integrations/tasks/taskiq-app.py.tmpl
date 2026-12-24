@@ -10,11 +10,11 @@ from .providers import providers
 
 def create_broker() -> AsyncBroker:
     settings = load_config()
-    if settings.$instance is None:
-        raise ValueError("Enable $instance before starting its worker.")
+    if settings.$instance is None$required:
+        raise ValueError("Enable $instance$enabled before starting its worker.")
 
     discovery = settings.discovery
-    app = build(settings.$instance, discovery.roots)
+    app = build(settings.$instance, discovery.roots$redis)
     broker = app.create_broker()
     modules = feature_modules(discovery.roots, discovery.providers)
     bindings = providers(settings, modules[discovery.providers])
@@ -30,8 +30,8 @@ def create_broker() -> AsyncBroker:
 
 def create_scheduler() -> TaskiqScheduler:
     settings = load_config()
-    if settings.$instance is None:
-        raise ValueError("Enable $instance before starting its scheduler.")
+    if settings.$instance is None$required:
+        raise ValueError("Enable $instance$enabled before starting its scheduler.")
 
-    app = build(settings.$instance, settings.discovery.roots)
+    app = build(settings.$instance, settings.discovery.roots$redis)
     return app.create_scheduler()

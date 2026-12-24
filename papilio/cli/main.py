@@ -90,6 +90,9 @@ def add(
     group: Annotated[str, typer.Argument(help="App, agents, tool, or a group from papilio list.")],
     options: Annotated[list[str] | None, typer.Argument()] = None,
     broker: Annotated[str | None, typer.Option(help="Task broker.")] = None,
+    results: Annotated[
+        str | None, typer.Option(help="Store Taskiq or FastStream results in Redis.")
+    ] = None,
     name: Annotated[
         str | None, typer.Option("--name", help="Separate Taskiq or FastStream instance.")
     ] = None,
@@ -103,6 +106,9 @@ def add(
     aiohttp grpc. Choose a worker with papilio add tasks taskiq --broker redis.
     """
     root = path.absolute()
+    if results is not None and group in {"agents", "tool", "app"}:
+        error = ValueError("Use --results redis with Taskiq or FastStream.")
+        _failed(error)
     if group == "agents":
         if broker is not None or name is not None or not options:
             error = ValueError("Usage: papilio add agents AGENT [AGENT ...]")
@@ -126,7 +132,7 @@ def add(
             _failed(usage_error)
         _add_app(root, options[0], dry_run=dry_run)
         return
-    _add_capabilities(root, group, options or [], broker, name, dry_run=dry_run)
+    _add_capabilities(root, group, options or [], broker, name, results, dry_run=dry_run)
 
 
 def _add_capabilities(
@@ -135,12 +141,13 @@ def _add_capabilities(
     options: list[str],
     broker: str | None,
     name: str | None,
+    results: str | None,
     *,
     dry_run: bool,
 ) -> None:
     terminal = Terminal()
     try:
-        choices = select(group, options, broker, instance=name)
+        choices = select(group, options, broker, instance=name, results=results)
         changes = plan_add(root, choices)
         if not dry_run and changes:
             with installation(terminal, "Applying project capabilities", 1) as advance:

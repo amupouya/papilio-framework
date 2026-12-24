@@ -21,6 +21,7 @@ class Broker:
     prefix: str
     url: str | None = None
     name: str = ""
+    results: bool = False
 
     @property
     def instance(self) -> str:
@@ -46,6 +47,15 @@ class Broker:
 
     @property
     def extras(self) -> tuple[str, ...]:
+        extras = self.transport_extras
+        if self.results:
+            storage = "taskiq-redis" if self.engine == "taskiq" else "faststream-results-redis"
+            if storage not in extras:
+                return (*extras, storage)
+        return extras
+
+    @property
+    def transport_extras(self) -> tuple[str, ...]:
         if self.key == "taskiq-memory":
             return ("taskiq",)
         if self.key == "taskiq-rabbit":
@@ -128,7 +138,12 @@ BROKERS = {
 
 def broker_for(key: str) -> Broker | None:
     base, separator, name = key.partition(":")
-    broker = BROKERS.get(base)
+    key = base.removesuffix("+redis")
+    broker = BROKERS.get(key)
+    if base.endswith("+redis"):
+        if broker is None or broker.engine not in {"taskiq", "faststream"}:
+            raise ValueError("Use --results redis with Taskiq or FastStream.")
+        broker = replace(broker, results=True)
     if not separator:
         return broker
     if broker is None or broker.engine not in {"taskiq", "faststream"}:
@@ -154,7 +169,22 @@ def _construct(broker: Broker) -> str:
         return "    app = transport.InMemoryApp()\n    app.conf.task_always_eager = True"
     if broker.engine == "celery":
         return _template("celery-broker").substitute(prefix=broker.prefix)
+    create, attach = "return ", ""
+    if broker.results and broker.engine == "taskiq":
+        create = "instance = "
+        attach = (
+            "\n        if redis is not None:\n"
+            "            backend = result_backend(options.results, redis)\n"
+            "            instance.with_result_backend(backend)\n"
+            "        return instance"
+        )
     if broker.key == "taskiq-memory":
+        if broker.results:
+            return (
+                "    def factory() -> transport.InMemoryBroker:\n"
+                f"        instance = transport.InMemoryBroker(**options.broker_options){attach}\n\n"
+                "    app = transport.InMemoryApp(broker_factory=factory)"
+            )
         return (
             "    factory = partial(transport.InMemoryBroker, **options.broker_options)\n"
             "    app = transport.InMemoryApp(broker_factory=factory)"
@@ -171,9 +201,9 @@ def _construct(broker: Broker) -> str:
         if broker.transport == "redis-stream":
             defaults = '        kwargs.setdefault("consumer_id", "0")\n'
         return _template("taskiq-redis").substitute(
-            prefix=broker.prefix, native=native, defaults=defaults
+            prefix=broker.prefix, native=native, defaults=defaults, create=create, attach=attach
         )
-    return _template(broker.key).substitute()
+    return _template(broker.key).substitute(create=create, attach=attach)
 
 
 def _config_fields(broker: Broker, imports: list[str]) -> list[str]:
@@ -219,9 +249,27 @@ def _faststream_factory(broker: Broker, imports: list[str]) -> str:
     return source + "\n\n\n"
 
 
+def _async_imports(broker: Broker) -> str:
+    stdlib = "from collections.abc import AsyncGenerator\n"
+    if broker.results and broker.engine == "faststream":
+        stdlib += "from datetime import timedelta\n"
+    if broker.transport == "memory" or broker.engine == "faststream" or broker.results:
+        stdlib += "from functools import partial\n"
+    types = "Any, Literal" if broker.results else "Any"
+    if broker.results and broker.engine == "faststream" and broker.name:
+        types = "Annotated, Any, Literal"
+    stdlib += f"from typing import {types}\n"
+    return stdlib
+
+
 def adapter(broker: Broker, section: str) -> str:
     construct = _construct(broker)
     factory = ""
+    result_config = ""
+    readers = ""
+    local_imports = ""
+    provider_args = ""
+    task_results = broker.results and broker.engine == "taskiq"
     generic = {
         "taskiq-nats": "[transport.NatsBroker]",
         "taskiq-nats-jetstream": "[transport.PullBasedJetStreamBroker]",
@@ -231,17 +279,47 @@ def adapter(broker: Broker, section: str) -> str:
         stdlib = "from collections.abc import Generator\n"
         provider = _template("celery").substitute(prefix=broker.prefix)
     else:
-        stdlib = "from collections.abc import AsyncGenerator\n"
+        stdlib = _async_imports(broker)
         runner = broker.transport == "memory"
-        if runner or broker.engine == "faststream":
-            stdlib += "from functools import partial\n"
-        stdlib += "from typing import Any\n"
         # FastStream sends events without registering the worker's subscriptions.
         source = "app = build(options, roots)"
         if broker.engine == "faststream":
             source = construct.strip()
             factory = _faststream_factory(broker, imports)
+        if broker.results:
+            result_config = (
+                _template("result-config").substitute(instance=broker.instance) + "\n\n\n"
+            )
+            if task_results:
+                imports.extend(
+                    [
+                        "from papilio_tasks.taskiq.results.reader import "
+                        "ResultReader, open_results",
+                        "from papilio_tasks.taskiq.results.redis import RedisAsyncResultBackend",
+                        "from taskiq.serializers import JSONSerializer",
+                    ]
+                )
+                local_imports = "\nfrom .redis import RedisConfig"
+                source = "app = build(options, roots, redis)"
+                provider_args = ", redis: RedisConfig | None"
+                factory = _template("taskiq-results").substitute() + "\n\n\n"
+                readers = _template("taskiq-reader").substitute(instance=broker.instance)
+            else:
+                imports.extend(
+                    [
+                        "from papilio_redis import Client",
+                        "from papilio_tasks.faststream.results import ResultReader",
+                        "from papilio_tasks.faststream.results.redis import RedisResultBackend",
+                    ]
+                )
+                client = "Client[bytes]"
+                if broker.name:
+                    imports.append("from dishka import FromComponent")
+                    client = 'Annotated[Client[bytes], FromComponent("")]'
+                readers = _template("faststream-results").substitute(client=client)
+            readers = "\n" + readers + "\n"
         provider = _template("producer").substitute(
+            readers=readers,
             source=source,
             component=f', component="{broker.instance}"' if broker.name else "",
             producer="InMemoryRunner" if runner else f"{broker.prefix}Producer",
@@ -252,6 +330,13 @@ def adapter(broker: Broker, section: str) -> str:
             imports.append(f"from {broker.module}.{kind} import SQSBroker, SQSQueue")
     imports.append("from papilio_tools.discovery import get, load_modules")
     fields = _config_fields(broker, imports)
+    if broker.results:
+        fields.append("    results: ResultConfig = Field(default_factory=ResultConfig)")
+    arguments = f"options: {broker.config}, roots: tuple[str, ...]"
+    if task_results:
+        arguments += ", redis: RedisConfig | None = None"
+    if task_results or broker.key == "taskiq-nats-jetstream":
+        arguments = f"\n    {arguments}\n"
     headers = "\n".join(imports)
     return (
         _template("app")
@@ -263,9 +348,10 @@ def adapter(broker: Broker, section: str) -> str:
             fields="\n".join(fields) or "    pass",
             factory=factory,
             generic=generic,
-            arguments=f"\n    options: {broker.config}, roots: tuple[str, ...]\n"
-            if broker.key == "taskiq-nats-jetstream"
-            else f"options: {broker.config}, roots: tuple[str, ...]",
+            arguments=arguments,
+            local_imports=local_imports,
+            result_config=result_config,
+            provider_args=provider_args,
             construct=construct,
             section=section,
             router=broker.router,
@@ -284,7 +370,30 @@ def has_legacy_worker(base: Path, engine: str) -> bool:
 
 
 def process_source(broker: Broker) -> str:
-    return _template(f"{broker.engine}-app").substitute(instance=broker.instance) + "\n"
+    template = _template(f"{broker.engine}-app")
+    if broker.engine == "faststream":
+        imports = "from faststream import FastStream"
+        setup = "    app.use_dishka(*bindings)"
+        if broker.results:
+            imports = (
+                "from dishka import make_async_container\n"
+                "from faststream import FastStream\n"
+                "from papilio_tasks.faststream.dependencies.dishka import setup_dishka\n"
+                "from papilio_tasks.faststream.results import ResultMiddleware\n"
+                "from papilio_tasks.faststream.results.redis import RedisResultBackend"
+            )
+            component = f', component="{broker.instance}"' if broker.name else ""
+            setup = _template("faststream-result-setup").substitute(component=component) + "\n"
+        return template.substitute(instance=broker.instance, imports=imports, setup=setup) + "\n"
+    return (
+        template.substitute(
+            instance=broker.instance,
+            redis=", settings.redis" if broker.results else "",
+            required=" or settings.redis is None" if broker.results else "",
+            enabled=" and redis" if broker.results else "",
+        )
+        + "\n"
+    )
 
 
 def processes(package: str, broker: Broker) -> dict[str, str]:

@@ -1,0 +1,6 @@
+def result_backend(options: ResultConfig, redis: RedisConfig) -> RedisAsyncResultBackend[object]:
+    url = redis.url.get_secret_value()
+    serializer = JSONSerializer()
+    return RedisAsyncResultBackend(
+        url, result_ex_time=options.ttl, prefix_str=options.namespace, serializer=serializer
+    )

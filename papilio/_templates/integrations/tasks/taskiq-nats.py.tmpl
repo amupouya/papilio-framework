@@ -1,9 +1,9 @@
     def broker(*, subject: str) -> transport.NatsBroker:
-        return transport.NatsBroker(
+        ${create}transport.NatsBroker(
             options.url.get_secret_value(),
             subject=subject,
             queue=options.queue,
             **options.broker_options,
-        )
+        )${attach}
 
     app = transport.NatsApp(subject=options.queue, broker_factory=broker)

@@ -1,0 +1,4 @@
+class ResultConfig(BaseModel):
+    backend: Literal["redis"] = "redis"
+    ttl: int = Field(default=3600, gt=0)
+    namespace: str = Field(default="$instance", min_length=1)

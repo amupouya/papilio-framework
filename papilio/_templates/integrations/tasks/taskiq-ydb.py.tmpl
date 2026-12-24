@@ -1,7 +1,7 @@
     def broker(topics: tuple[str, ...]) -> transport.YdbBroker:
         config = transport.DriverConfig(options.url.get_secret_value(), options.database)
-        return transport.YdbBroker(
+        ${create}transport.YdbBroker(
             config, topic_path=topics[0], topic_paths=topics[1:], **options.broker_options
-        )
+        )${attach}
 
     app = transport.YdbApp(topic_path=options.queue, broker_factory=broker)

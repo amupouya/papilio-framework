@@ -1,7 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .task_recipes import BROKERS, ENGINES
+from .task_recipes import BROKERS, ENGINES, broker_for
 
 Mode = Literal["bundled", "dependency", "recipe"]
 
@@ -290,12 +290,13 @@ _PACKAGES = (
     *_extras(
         "tasks",
         "papilio-tasks",
-        ">=4.1.2,<5",
+        ">=4.2.0,<5",
         (
             "taskiq-dishka",
             "taskiq-rabbit-dishka",
             "taskiq-postgres-schedule",
             "taskiq-all",
+            "faststream-results-redis",
             "faststream-cli",
             "faststream-dishka",
             "faststream-rabbit-dishka",
@@ -356,7 +357,7 @@ def _task_entry(name: str) -> Capability:
     return Capability(
         "tasks",
         name,
-        f"papilio-tasks[{extras}]>=4.1.2,<5",
+        f"papilio-tasks[{extras}]>=4.2.0,<5",
         f"Wire {broker.engine} with {broker.transport}.",
         "recipe",
         key,
@@ -415,26 +416,52 @@ def _broker_option(group: str, names: list[str], broker: str) -> str:
     return f"{names[0]}-{broker}"
 
 
+def _select_worker(
+    chosen: tuple[Capability, ...], instance: str | None, results: str | None
+) -> tuple[Capability, ...]:
+    if len(chosen) != 1 or chosen[0].group != "tasks":
+        raise ValueError("Select one Taskiq or FastStream broker.")
+    if results not in (None, "redis"):
+        raise ValueError("Use --results redis with one Taskiq or FastStream broker.")
+    entry = chosen[0]
+    key = entry.integration
+    if results is not None:
+        key += "+redis"
+    if instance is not None:
+        key += f":{instance}"
+    selected = broker_for(key)
+    if selected is None:
+        raise ValueError("Select one Taskiq or FastStream broker.")
+    entry = replace(entry, integration=key)
+    if results is not None:
+        extras = ",".join(selected.extras)
+        entry = replace(entry, requirement=f"papilio-tasks[{extras}]>=4.2.0,<5")
+        return (_INTEGRATIONS["redis"], entry)
+    return (entry,)
+
+
 def select(
-    group: str, names: list[str], broker: str | None = None, *, instance: str | None = None
+    group: str,
+    names: list[str],
+    broker: str | None = None,
+    *,
+    instance: str | None = None,
+    results: str | None = None,
 ) -> tuple[Capability, ...]:
     group, names = _options(group, names, broker)
     if broker is not None:
         names = [_broker_option(group, names, broker)]
     entries = capabilities(group)
     by_name = {entry.name: entry for entry in entries}
-    if instance is not None and (group != "tasks" or len(names) != 1):
-        raise ValueError("Select one Taskiq or FastStream broker with --name.")
-    if names == ["all"] and group == "tools":
+    if names == ["all"] and group == "tools" and instance is None and results is None:
         return entries
     missing = [name for name in names if name not in by_name]
     if missing:
         detail = ", ".join(missing)
         raise ValueError(f"Unknown {group} option: {detail}. Run 'papilio list {group}'.")
     chosen = tuple(by_name[name] for name in dict.fromkeys(names))
-    if instance is not None:
-        entry = chosen[0]
-        return (replace(entry, integration=f"{entry.integration}:{instance}"),)
+    if instance is not None or results is not None:
+        return _select_worker(chosen, instance, results)
     backends = {"memory", "redis", "layered"}.intersection(names)
     if group == "ratelimit" and "redis" in names:
         if len(backends) > 1:

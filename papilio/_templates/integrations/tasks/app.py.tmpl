@@ -1,10 +1,10 @@
 $stdlib
 $imports
 
-from ..discovery import feature_modules
+from ..discovery import feature_modules$local_imports
 
 
-class $config(BaseModel):
+${result_config}class $config(BaseModel):
 $fields
 
 
@@ -18,5 +18,5 @@ $construct
     return app
 
 
-def provider(options: $config, roots: tuple[str, ...]) -> Provider:
+def provider(options: $config, roots: tuple[str, ...]$provider_args) -> Provider:
 $provider

@@ -122,19 +122,29 @@ def _read_yaml(text: str) -> tuple[_Yaml, MutableMapping[str, object]]:
     return yaml, cast(MutableMapping[str, object], raw)
 
 
-def _config_files(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
+def _config_defaults(package: str, entries: Sequence[Capability]) -> dict[str, dict[str, object]]:
     defaults: dict[str, dict[str, object]] = {}
     for entry in entries:
         key = entry.integration
         broker = broker_for(key)
         if broker:
             defaults[broker.instance] = broker.defaults
+            if broker.results:
+                defaults[broker.instance]["results"] = {
+                    "backend": "redis",
+                    "ttl": 3600,
+                    "namespace": f"{package}:{broker.instance}",
+                }
         elif key:
             defaults[key] = dict(DEFAULTS[key])
     for entry in entries:
         if entry.group in {"cache", "ratelimit"} and entry.name in ("redis", "layered"):
             defaults[entry.group]["backend"] = entry.name
+    return defaults
 
+
+def _config_files(root: Path, package: str, entries: Sequence[Capability]) -> dict[Path, str]:
+    defaults = _config_defaults(package, entries)
     changes: dict[Path, str] = {}
     example = root / "config.example.yml"
     original = example.read_text(encoding="utf-8") if example.exists() else ""
@@ -142,8 +152,16 @@ def _config_files(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
         text = path.read_text(encoding="utf-8") if path.exists() else original
         yaml, data = _read_yaml(text)
         missing = {key: value for key, value in defaults.items() if key not in data}
-        if missing:
-            data.update(missing)
+        changed = bool(missing)
+        data.update(missing)
+        for name, options in defaults.items():
+            if "results" not in options:
+                continue
+            existing = data[name]
+            if isinstance(existing, CommentedMap) and "results" not in existing:
+                existing["results"] = options["results"]
+                changed = True
+        if changed:
             stream = StringIO()
             yaml.dump(data, stream)
             changes[path] = stream.getvalue()
@@ -182,7 +200,7 @@ def plan_add(root: Path, entries: Sequence[Capability]) -> dict[Path, str]:
             raise ValueError("tool.papilio.layout must be modular, layered or mvc.")
         files = integration_files(root, package, current, selected, additions)
         changes.update(files)
-        settings_files = _config_files(root, entries)
+        settings_files = _config_files(root, package, entries)
         changes.update(settings_files)
         if selected != current:
             document["tool"]["papilio"]["integrations"] = selected
@@ -294,6 +312,29 @@ def _check_redis(fields: Mapping[str, object]) -> list[str]:
     return issues
 
 
+def _check_results(key: str, data: Mapping[str, object]) -> list[str]:
+    broker = broker_for(key)
+    if not broker or not broker.results:
+        return []
+    name = broker.instance
+    section = data.get(name)
+    if not isinstance(section, dict):
+        return []
+    issues: list[str] = []
+    redis = data.get("redis")
+    if not isinstance(redis, dict):
+        issues.append(f"{name} results require enabled Redis.")
+    options = cast(Mapping[str, object], section).get("results")
+    if not isinstance(options, dict):
+        issues.append(f"config.yml: {name}.results must be a mapping.")
+        return issues
+    settings = cast(Mapping[str, object], options)
+    ttl = settings.get("ttl", 3600)
+    if settings.get("backend", "redis") != "redis" or type(ttl) is not int or ttl < 1:
+        issues.append(f"config.yml: {name}.results requires Redis and a positive TTL.")
+    return issues
+
+
 def doctor(root: Path) -> list[str]:
     manifest = (root / "pyproject.toml").read_text(encoding="utf-8")
     document = tomlkit.parse(manifest)
@@ -325,6 +366,8 @@ def doctor(root: Path) -> list[str]:
             issues.append(
                 f"Missing integration file for {name}. Run papilio add integration {key}."
             )
+        problems = _check_results(key, data)
+        issues.extend(problems)
         missing = _check_worker_files(base, key)
         issues.extend(missing)
         errors = _check_section(name, data)
