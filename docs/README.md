@@ -491,6 +491,46 @@ Procfile. Start `taskiq-beat` or `celery-beat` separately when schedules are
 needed. The in-memory Taskiq runner and eager Celery example run in process.
 Use an external broker for work crossing process boundaries.
 
+### Track results in Redis
+
+Choose a broker for delivery and add `--results redis` to store results.
+For example, run the following commands in a new project.
+
+```bash
+papilio add tasks faststream --broker nats --results redis
+papilio add tasks taskiq --broker nats-jetstream --results redis
+python -m pip install -e .
+papilio doctor
+```
+
+Set `redis.url` once in `config.yml`. FastStream uses the project Redis client.
+Taskiq's native Redis backend opens its own pool at the same URL. Each worker
+gets a separate `results.namespace` and a `results.ttl` in seconds (default
+3600). Choose different namespaces for deployments sharing a Redis database.
+
+Keep the message or job ID returned by the producer. Resolve the matching
+reader in a separate request or CLI command with the project's Dishka scope.
+
+```python
+from papilio_tasks.faststream.results import ResultReader as StreamReader
+from papilio_tasks.taskiq.results.reader import ResultReader as TaskReader
+
+streams = await scope.get(StreamReader)
+progress = await streams.get_progress(message_id)
+result = await streams.get_result(message_id)
+
+tasks = await scope.get(TaskReader[object])
+job = tasks.task(task_id)
+if await job.is_ready():
+    result = await job.get_result()
+```
+
+For a named worker, pass its component, for example
+`await scope.get(StreamReader, component="faststream_events")`.
+To enable results later, repeat the original add command with `--results redis`.
+The CLI stops before writing if it would replace a customized worker or adapter.
+Omitting the flag on a later run preserves enabled results.
+
 ### Use async services in a Celery task
 
 Run `papilio add tasks celery --broker redis`, reinstall the project and run

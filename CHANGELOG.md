@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- Add optional Redis result tracking for FastStream and Taskiq with
+  `papilio add tasks ... --results redis` and Papilio Tasks 4.2.
+- Register result readers in Dishka and give each worker its own configurable
+  key namespace and expiration time. FastStream reuses the project Redis client.
+- Enable results on existing generated workers without overwriting local edits.
+  Check the Redis settings with `papilio doctor`.
+
 ## 0.7.0
 
 - Start with an empty apps package in all layouts. Create an empty app with

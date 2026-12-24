@@ -58,7 +58,7 @@ adds the Redis client and configuration in the same step. Reinstall with
 | --- | --- | --- |
 | HTTP | [papilio-api](https://github.com/amupouya/papilio-api) | FastAPI and Litestar integrations, typed responses and errors, pagination and rate limits. |
 | Persistence | [papilio-db](https://github.com/amupouya/papilio-db) | Async SQLAlchemy, Tortoise and Oxyde tooling, with native providers and migration paths. |
-| Background work | [papilio-tasks](https://github.com/amupouya/papilio-tasks) | Workers, brokers and schedules with Taskiq, FastStream and Celery. |
+| Background work | [papilio-tasks](https://github.com/amupouya/papilio-tasks) | Workers, brokers and schedules with Taskiq, FastStream and Celery. [Redis results](docs/README.md#track-results-in-redis) for Taskiq and FastStream. |
 | Shared state | [papilio-redis](https://github.com/amupouya/papilio-redis) | Redis and Valkey, typed stores, scripts and atomic algorithms. |
 | Caching | [papilio-cache](https://github.com/amupouya/papilio-cache) | Memory, Redis and layered caches. |
 | Text search | [papilio-search](https://github.com/amupouya/papilio-search) | Elasticsearch and Typesense for text queries, autocomplete, facets and indexing. |

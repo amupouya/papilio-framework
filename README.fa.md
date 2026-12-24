@@ -65,7 +65,7 @@ papilio check --app billing
 | --- | --- | --- |
 | HTTP | [papilio-api](https://github.com/amupouya/papilio-api) | FastAPI و Litestar، پاسخ و خطای typeدار، صفحه‌بندی و محدودیت نرخ. |
 | دیتابیس | [papilio-db](https://github.com/amupouya/papilio-db) | ابزارهای async برای SQLAlchemy، Tortoise و Oxyde همراه provider و مسیر migration بومی. |
-| کار پس‌زمینه | [papilio-tasks](https://github.com/amupouya/papilio-tasks) | worker، broker و scheduler با Taskiq، FastStream و Celery. |
+| کار پس‌زمینه | [papilio-tasks](https://github.com/amupouya/papilio-tasks) | worker، broker و scheduler با Taskiq، FastStream و Celery. [پیگیری نتیجه در Redis](docs/README.md#track-results-in-redis) برای Taskiq و FastStream. |
 | وضعیت مشترک | [papilio-redis](https://github.com/amupouya/papilio-redis) | Redis و Valkey، storeهای typeدار، script و الگوریتم‌های اتمیک. |
 | کش | [papilio-cache](https://github.com/amupouya/papilio-cache) | کش حافظه‌ای، Redis و کش لایه‌ای. |
 | جست‌وجوی متن | [papilio-search](https://github.com/amupouya/papilio-search) | Elasticsearch و Typesense برای متن، autocomplete، facet و ایندکس. |
